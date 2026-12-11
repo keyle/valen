@@ -383,7 +383,7 @@ func runChatTurn(ctx context.Context, cfg Config, client *openai.Client, apiKey 
 				}
 				stream = false
 			}
-			msg, usage, extras, err := chatRoundOnceDetailed(ctx, cfg, apiKey, hc, req, native)
+			msg, usage, extras, err := chatRoundOnceDetailed(ctx, cfg, apiKey, hc, req, native, onEvent)
 			adoptChatNative(native, extras)
 			return msg, usage, err
 		}

@@ -465,6 +465,14 @@ func TestOpenRouterChatWire(t *testing.T) {
 	var gotAuth, gotSession, gotTitle string
 	var gotPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/generation" {
+			// Post-turn cost reconciliation for generations that never
+			// streamed a cost; answer it without touching the wire
+			// assertions below.
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"data":{"total_cost":0}}`))
+			return
+		}
 		gotPath = r.URL.Path
 		gotAuth, gotSession, gotTitle = r.Header.Get("Authorization"), r.Header.Get("x-opencode-session"), r.Header.Get("X-Title")
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {

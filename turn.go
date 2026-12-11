@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/keyle/valen/internal/dvlog"
@@ -160,6 +161,107 @@ func currentTurnConfig(ctx context.Context, fallback Config) Config {
 		return cfg
 	}
 	return fallback
+}
+
+// costSink totals OpenRouter billed cost for one top-level turn. It rides
+// the context so rounds that run silent — auto-compaction summaries and
+// task subagents, which pass a nil onEvent — still land in the session
+// total instead of vanishing from the footer. Costs key by generation id,
+// so a corrected cost chunk replaces the earlier figure for the same
+// generation instead of adding to it; ids seen without any cost stay in
+// seen so the caller can reconcile them against GET /generation after the
+// turn (cancelled and errored rounds bill partials that may never stream
+// a usage chunk). Safe for concurrent subagents.
+type costSink struct {
+	mu      sync.Mutex
+	costs   map[string]float64
+	seen    map[string]bool
+	anon    float64
+	anonSet bool
+}
+
+type costSinkKey struct{}
+
+func newCostSink() *costSink {
+	return &costSink{costs: map[string]float64{}, seen: map[string]bool{}}
+}
+
+func withCostSink(ctx context.Context, sink *costSink) context.Context {
+	if sink == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, costSinkKey{}, sink)
+}
+
+func costSinkFromContext(ctx context.Context) *costSink {
+	if ctx == nil {
+		return nil
+	}
+	sink, _ := ctx.Value(costSinkKey{}).(*costSink)
+	return sink
+}
+
+// noteGeneration records that a generation was billed, cost or not.
+func noteGeneration(ctx context.Context, id string) {
+	if id == "" {
+		return
+	}
+	if sink := costSinkFromContext(ctx); sink != nil {
+		sink.noteID(id)
+	}
+}
+
+// depositCost records the latest billed cost for a generation.
+func depositCost(ctx context.Context, id string, cost float64) {
+	if sink := costSinkFromContext(ctx); sink != nil {
+		sink.deposit(id, cost)
+	}
+}
+
+func (s *costSink) noteID(id string) {
+	if id == "" {
+		return
+	}
+	s.mu.Lock()
+	s.seen[id] = true
+	s.mu.Unlock()
+}
+
+func (s *costSink) deposit(id string, cost float64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id == "" {
+		s.anon += cost
+		s.anonSet = true
+		return
+	}
+	s.seen[id] = true
+	s.costs[id] = cost
+}
+
+// total returns the summed billed cost and whether any cost was recorded.
+func (s *costSink) total() (float64, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	total, ok := s.anon, s.anonSet
+	for _, c := range s.costs {
+		total += c
+		ok = true
+	}
+	return total, ok
+}
+
+// missingIDs lists generations that were seen but never reported a cost.
+func (s *costSink) missingIDs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ids []string
+	for id := range s.seen {
+		if _, ok := s.costs[id]; !ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 func requestTimeout(cfg Config) time.Duration {

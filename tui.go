@@ -594,6 +594,10 @@ type compactDoneMsg struct {
 	pruned    int
 	compacted bool
 	model     string
+	// cost is what the summarizer round billed; it folds straight into
+	// the session spend so a manual /compact is not free in the footer.
+	cost    float64
+	hasCost bool
 }
 
 type tuiModel struct {

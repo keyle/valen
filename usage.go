@@ -143,6 +143,63 @@ func fetchOpenRouterCredits(ctx context.Context, hc *http.Client, baseURL, apiKe
 	return body.Data, nil
 }
 
+type orGenerationResponse struct {
+	Data struct {
+		TotalCost float64 `json:"total_cost"`
+	} `json:"data"`
+}
+
+// fetchOpenRouterGenerationCost reads the exact billed amount for one
+// generation from GET {base}/generation?id=…. Inference keys may read
+// their own generations; management-only restrictions surface as errors
+// the caller treats as "no figure", same as fetchOpenRouterCredits.
+func fetchOpenRouterGenerationCost(ctx context.Context, hc *http.Client, baseURL, apiKey, id string) (float64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/generation?id="+id, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	resp, err := hc.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("generation: %s", resp.Status)
+	}
+	var body orGenerationResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
+		return 0, err
+	}
+	return body.Data.TotalCost, nil
+}
+
+// reconcileSinkCosts fills in generations that never streamed a cost
+// (cancelled or errored rounds) from GET /generation. Best-effort: the
+// first failure (403 on a restricted key, a timeout) stops the sweep and
+// leaves whatever the stream already reported standing.
+func reconcileSinkCosts(hc *http.Client, baseURL, apiKey string, sink *costSink) {
+	if sink == nil || apiKey == "" {
+		return
+	}
+	missing := sink.missingIDs()
+	if len(missing) == 0 {
+		return
+	}
+	if hc == nil {
+		hc = http.DefaultClient
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	for _, id := range missing {
+		cost, err := fetchOpenRouterGenerationCost(ctx, hc, baseURL, apiKey, id)
+		if err != nil {
+			return
+		}
+		sink.deposit(id, cost)
+	}
+}
+
 // Remaining is the spendable balance, floored at zero so a rounding wobble
 // past the cap never prints a negative dollar amount.
 func (c ORCredits) Remaining() float64 {

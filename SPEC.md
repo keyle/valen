@@ -162,7 +162,10 @@ rates (rendered in the footer as `$ 0.10/0.40`, in/out and per-million implicit)
 reasoning the stream did not carry, over the first-to-last delta, no extra
 request; tool-call rounds and sub-250ms windows report none, and a new round or
 retry clears the previous rate), and the session's cumulative billed cost
-(`usage.cost` summed across turns and tool-loop rounds; shown as
+(`usage.cost` summed across turns and tool-loop rounds — including the silent
+compaction and subagent rounds, which a context-carried cost sink totals by
+generation id, reconciling any generation that never streamed a cost (a
+cancelled or errored round) against `GET /generation` after the turn; shown as
 `$X.XXXX used`, four decimals below a cent, with the session scope implicit).
 The session total is measured
 locally, so it renders without a balance. It resets on a new session and is

@@ -93,11 +93,15 @@ func (m *tuiModel) compactCmd() tea.Cmd {
 	before := estimateTokens(h)
 	return func() tea.Msg {
 		pruned := pruneOldToolOutputs(h)
+		sink := newCostSink()
+		ctx = withCostSink(ctx, sink)
 		summary, ok, err := compactHistory(ctx, cfg, client, apiKey, httpClient, &h)
+		reconcileSinkCosts(httpClient, openRouterBaseURL, effectiveOpenRouterKey(cfg), sink)
+		cost, hasCost := sink.total()
 		return compactDoneMsg{
 			summary: summary, err: err, history: h,
 			before: before, after: estimateTokens(h),
-			pruned: pruned, compacted: ok, model: compactionModel(cfg),
+			pruned: pruned, compacted: ok, model: compactionModel(cfg), cost: cost, hasCost: hasCost,
 		}
 	}
 }

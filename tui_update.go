@@ -168,6 +168,12 @@ func (m *tuiModel) submit(text string) tea.Cmd {
 		var hasTurnCost bool
 		thinkIdx := 0
 		var roundAnswer, roundThinking string
+		// The sink totals every billed round in the turn, including the
+		// silent compaction and subagent rounds the event stream never
+		// shows; it overrides the event-summed turnCost below.
+		sink := newCostSink()
+		ctx = withCostSink(ctx, sink)
+		sinkCost := func() float64 { c, _ := sink.total(); return c }
 		// File-only snapshot: this goroutine must not touch the model, so
 		// the checkpoint never reads or writes live UI state.
 		checkpointNow := func() {
@@ -176,7 +182,7 @@ func (m *tuiModel) submit(text string) tea.Cmd {
 			}
 			_ = sess.checkpoint(Turn{
 				ID: turnID, At: turnAt, Prompt: trimmed, Thinking: thinking, Reply: answer, Tools: tools, Steers: steers,
-				Model: cfg.Model, Effort: cfg.Thinking, Plan: cfg.Plan, History: h, ORMeta: orMeta,
+				Model: cfg.Model, Effort: cfg.Thinking, Plan: cfg.Plan, History: h, ORMeta: orMeta, Cost: sinkCost(),
 			})
 		}
 		checkpointNow()
@@ -222,6 +228,10 @@ func (m *tuiModel) submit(text string) tea.Cmd {
 			}
 		}
 		reply, usage, err := runTurn(ctx, cfg, client, apiKey, httpClient, registry, &h, onEvent)
+		reconcileSinkCosts(httpClient, openRouterBaseURL, effectiveOpenRouterKey(cfg), sink)
+		if c, ok := sink.total(); ok {
+			turnCost, hasTurnCost = c, true
+		}
 		if err == nil {
 			streamedThinking := thinking
 			thinking, answer = splitThinking(reply.Content)
@@ -921,6 +931,10 @@ func (m *tuiModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.input.Placeholder = inputPlaceholder(m.cfg.Plan, false)
 		m.toolStatus = ""
 		m.cancel = nil
+		if msg.hasCost {
+			m.orSpent += msg.cost
+			m.orSpentSet = true
+		}
 		if msg.err != nil {
 			if isCancel(msg.err) {
 				m.notice = "Compaction cancelled."

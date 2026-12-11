@@ -346,11 +346,11 @@ func chatWireBody(cfg Config, req openai.ChatCompletionRequest, native map[strin
 // chatRoundOnce is the non-streaming round, kept as the fallback when a
 // provider rejects `stream: true`.
 func chatRoundOnce(ctx context.Context, cfg Config, apiKey string, hc *http.Client, req openai.ChatCompletionRequest) (openai.ChatCompletionMessage, openai.Usage, error) {
-	msg, usage, _, err := chatRoundOnceDetailed(ctx, cfg, apiKey, hc, req, nil)
+	msg, usage, _, err := chatRoundOnceDetailed(ctx, cfg, apiKey, hc, req, nil, nil)
 	return msg, usage, err
 }
 
-func chatRoundOnceDetailed(ctx context.Context, cfg Config, apiKey string, hc *http.Client, req openai.ChatCompletionRequest, native map[string]chatNative) (openai.ChatCompletionMessage, openai.Usage, map[string]chatNative, error) {
+func chatRoundOnceDetailed(ctx context.Context, cfg Config, apiKey string, hc *http.Client, req openai.ChatCompletionRequest, native map[string]chatNative, onEvent func(Event)) (openai.ChatCompletionMessage, openai.Usage, map[string]chatNative, error) {
 	var usage openai.Usage
 	endpoint, headers, sendCfg, httpClient := chatTarget(cfg, apiKey, hc)
 	resp, err := postAPI(ctx, httpClient, sendCfg, endpoint, chatWireBody(cfg, req, native), headers)
@@ -376,10 +376,26 @@ func chatRoundOnceDetailed(ctx context.Context, cfg Config, apiKey string, hc *h
 		return openai.ChatCompletionMessage{}, usage, nil, errors.New("api: empty choices in response")
 	}
 	msg := out.Choices[0].Message
+	var meta ORMeta
+	if modelProvider(cfg.Model) == ProviderOpenRouter {
+		meta.ID = out.ID
+		parseOpenRouterMeta(raw, &meta.Provider, &meta.Cost, &meta.HasCost)
+		noteGeneration(ctx, meta.ID)
+		if meta.HasCost {
+			depositCost(ctx, meta.ID, meta.Cost)
+		}
+	}
+	emitMeta := func() {
+		if onEvent != nil && modelProvider(cfg.Model) == ProviderOpenRouter && (meta.Provider != "" || meta.HasCost) {
+			onEvent(Event{Kind: "or_meta", ORMeta: &meta})
+		}
+	}
 	if err := chatFinishError(string(out.Choices[0].FinishReason), chatNativeFinish(raw, 0), ""); err != nil {
+		emitMeta()
 		return openai.ChatCompletionMessage{}, out.Usage, nil, err
 	}
 	captureUnaryReasoning(cfg, &msg, raw)
+	emitMeta()
 	return msg, out.Usage, chatNativeFromBody(raw), validateModelReply(msg)
 }
 
@@ -722,18 +738,22 @@ func chatRoundStreamDetailed(ctx context.Context, cfg Config, apiKey string, hc 
 		if len(out.Choices) == 0 {
 			return openai.ChatCompletionMessage{}, usage, nil, errors.New("api: empty choices in response")
 		}
+		var meta ORMeta
+		if modelProvider(cfg.Model) == ProviderOpenRouter {
+			meta.ID = out.ID
+			parseOpenRouterMeta(raw, &meta.Provider, &meta.Cost, &meta.HasCost)
+			noteGeneration(ctx, meta.ID)
+			if meta.HasCost {
+				depositCost(ctx, meta.ID, meta.Cost)
+			}
+		}
 		if err := chatFinishError(string(out.Choices[0].FinishReason), chatNativeFinish(raw, 0), ""); err != nil {
 			return openai.ChatCompletionMessage{}, out.Usage, nil, err
 		}
 		msg := out.Choices[0].Message
 		captureUnaryReasoning(cfg, &msg, raw)
-		if modelProvider(cfg.Model) == ProviderOpenRouter {
-			var meta ORMeta
-			meta.ID = out.ID
-			parseOpenRouterMeta(raw, &meta.Provider, &meta.Cost, &meta.HasCost)
-			if onEvent != nil && (meta.Provider != "" || meta.HasCost) {
-				onEvent(Event{Kind: "or_meta", ORMeta: &meta})
-			}
+		if onEvent != nil && modelProvider(cfg.Model) == ProviderOpenRouter && (meta.Provider != "" || meta.HasCost) {
+			onEvent(Event{Kind: "or_meta", ORMeta: &meta})
 		}
 		return msg, out.Usage, chatNativeFromBody(raw), validateModelReply(msg)
 	}
@@ -795,6 +815,10 @@ func chatRoundStreamDetailed(ctx context.Context, cfg Config, apiKey string, hc 
 			if orMeta.ID == "" {
 				orMeta.ID = chunk.ID
 			}
+			noteGeneration(ctx, orMeta.ID)
+			if orMeta.HasCost {
+				depositCost(ctx, orMeta.ID, orMeta.Cost)
+			}
 			if onEvent != nil {
 				if !sentProvider && orMeta.Provider != "" {
 					sentProvider = true
@@ -803,7 +827,7 @@ func chatRoundStreamDetailed(ctx context.Context, cfg Config, apiKey string, hc 
 				}
 				if !sentCost && orMeta.HasCost {
 					sentCost = true
-					m := ORMeta{Provider: orMeta.Provider, Cost: orMeta.Cost, HasCost: true}
+					m := ORMeta{ID: orMeta.ID, Provider: orMeta.Provider, Cost: orMeta.Cost, HasCost: true}
 					onEvent(Event{Kind: "or_meta", ORMeta: &m})
 				}
 			}
@@ -889,6 +913,12 @@ func chatRoundStreamDetailed(ctx context.Context, cfg Config, apiKey string, hc 
 		}
 		return true
 	})
+	if modelProvider(cfg.Model) == ProviderOpenRouter {
+		noteGeneration(ctx, orMeta.ID)
+		if orMeta.HasCost {
+			depositCost(ctx, orMeta.ID, orMeta.Cost)
+		}
+	}
 	if sawPrimaryReasoning {
 		recordChatReasoningField(cfg, false)
 	} else if sawAltReasoning {
@@ -1058,13 +1088,19 @@ func chatWithAttachments(ctx context.Context, cfg Config, client *openai.Client,
 	var roundText, roundThinking string
 	liveThinkIdx := 0
 	turnID := newTurnID()
+	// The sink totals every billed round in the turn, including the
+	// silent compaction and subagent rounds the event stream never
+	// shows; it overrides the event-summed turnCost below.
+	sink := newCostSink()
+	ctx = withCostSink(ctx, sink)
+	sinkCost := func() float64 { c, _ := sink.total(); return c }
 	checkpointNow := func() {
 		if session == nil {
 			return
 		}
 		_ = session.checkpoint(Turn{
 			ID: turnID, At: started, Prompt: displayPrompt, Thinking: liveThinking, Reply: liveText, Tools: tools,
-			Model: cfg.Model, Effort: cfg.Thinking, Plan: cfg.Plan, History: history, ORMeta: orMeta,
+			Model: cfg.Model, Effort: cfg.Thinking, Plan: cfg.Plan, History: history, ORMeta: orMeta, Cost: sinkCost(),
 			DurMs: time.Since(started).Milliseconds(),
 		})
 	}
@@ -1125,6 +1161,10 @@ func chatWithAttachments(ctx context.Context, cfg Config, client *openai.Client,
 		}
 	}
 	reply, usage, err := runTurn(ctx, cfg, client, apiKey, hc, registry, &history, onEvent)
+	reconcileSinkCosts(hc, openRouterBaseURL, effectiveOpenRouterKey(cfg), sink)
+	if c, ok := sink.total(); ok {
+		turnCost, hasTurnCost = c, true
+	}
 	thinking, answer := splitThinking(reply.Content)
 	if reply.ReasoningContent != "" {
 		thinking = reply.ReasoningContent
