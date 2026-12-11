@@ -561,11 +561,12 @@ func applyThinkingToRequest(req *openai.ChatCompletionRequest, model, level stri
 }
 
 // openRouterHeaders builds the auth headers for OpenRouter: bearer key plus
-// an honest app title. No session header — that's Go routing, meaningless
-// upstream of OpenRouter.
+// app attribution — HTTP-Referer is the app identity OpenRouter ranks on,
+// X-Title the stable display name (version rides in User-Agent). No session
+// header — that's Go routing, meaningless upstream of OpenRouter.
 func openRouterHeaders(apiKey string) map[string]string {
 	if apiKey == "" {
 		return nil
 	}
-	return map[string]string{"Authorization": "Bearer " + apiKey, "X-Title": "valen"}
+	return map[string]string{"Authorization": "Bearer " + apiKey, "X-Title": "valen", "HTTP-Referer": "https://github.com/keyle/valen"}
 }

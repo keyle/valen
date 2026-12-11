@@ -24,7 +24,9 @@ func chatEndpoint(baseURL string) string {
 }
 
 // openRouterHTTPClient is the sessionless client for OpenRouter traffic:
-// the shared keep-alive transport without the Go identity headers.
+// the shared keep-alive transport without headerTransport's Go session
+// header; identity still rides per request (openRouterHeaders + postAPI's
+// User-Agent).
 var openRouterHTTPClient = &http.Client{Transport: sharedTransport}
 
 // chatTargetEndpoint is the single normalization point for chat URLs: every

@@ -149,9 +149,12 @@ func TestTUIUsageFetchCmd(t *testing.T) {
 }
 
 func TestFetchOpenRouterCredits(t *testing.T) {
-	var gotAuth, gotPath string
+	var gotAuth, gotPath, gotTitle, gotReferer, gotUA string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
+		gotTitle = r.Header.Get("X-Title")
+		gotReferer = r.Header.Get("HTTP-Referer")
+		gotUA = r.Header.Get("User-Agent")
 		gotPath = r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":{"total_credits":20,"total_usage":7.5}}`)
@@ -162,8 +165,8 @@ func TestFetchOpenRouterCredits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotPath != "/credits" || gotAuth != "Bearer key" {
-		t.Fatalf("request: path=%q auth=%q", gotPath, gotAuth)
+	if gotPath != "/credits" || gotAuth != "Bearer key" || gotTitle != "valen" || gotUA != userAgent || gotReferer != "https://github.com/keyle/valen" {
+		t.Fatalf("request: path=%q auth=%q title=%q ua=%q referer=%q", gotPath, gotAuth, gotTitle, gotUA, gotReferer)
 	}
 	if c.Remaining() != 12.5 {
 		t.Fatalf("remaining: %+v", c)

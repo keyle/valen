@@ -356,12 +356,12 @@ func TestMatchGoModelProviderForms(t *testing.T) {
 }
 
 func TestFetchOpenRouterModels(t *testing.T) {
-	var gotAuth, gotTitle, gotUA string
+	var gotAuth, gotTitle, gotUA, gotReferer string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/models" {
 			t.Errorf("unexpected path %s", r.URL.Path)
 		}
-		gotAuth, gotTitle, gotUA = r.Header.Get("Authorization"), r.Header.Get("X-Title"), r.Header.Get("User-Agent")
+		gotAuth, gotTitle, gotUA, gotReferer = r.Header.Get("Authorization"), r.Header.Get("X-Title"), r.Header.Get("User-Agent"), r.Header.Get("HTTP-Referer")
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":[
 			{"id":"moonshotai/kimi-k3"},
@@ -381,8 +381,8 @@ func TestFetchOpenRouterModels(t *testing.T) {
 	if strings.Join(ids, ",") != "openrouter/a-model,openrouter/b-model,openrouter/keep/free,openrouter/moonshotai/kimi-k3" {
 		t.Fatalf("ids=%v", ids)
 	}
-	if gotAuth != "Bearer or-key" || gotTitle != "valen" || gotUA != userAgent {
-		t.Fatalf("headers auth=%q title=%q ua=%q", gotAuth, gotTitle, gotUA)
+	if gotAuth != "Bearer or-key" || gotTitle != "valen" || gotUA != userAgent || gotReferer != "https://github.com/keyle/valen" {
+		t.Fatalf("headers auth=%q title=%q ua=%q referer=%q", gotAuth, gotTitle, gotUA, gotReferer)
 	}
 	if len(prefixedOpenRouterFallback()) == 0 {
 		t.Fatal("fallback list must not be empty")
@@ -459,10 +459,11 @@ func TestOpenRouterGateSurfacesProviderMessage(t *testing.T) {
 
 // TestOpenRouterChatWire pins the OpenRouter request shape: stripped
 // vendor/model on the wire, OpenRouter key (not the Go key), no Go session
-// header, and the configured effort as reasoning_effort.
+// header, app attribution headers, and the configured effort as
+// reasoning_effort.
 func TestOpenRouterChatWire(t *testing.T) {
 	var gotBody map[string]any
-	var gotAuth, gotSession, gotTitle string
+	var gotAuth, gotSession, gotTitle, gotReferer, gotUA string
 	var gotPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/generation" {
@@ -474,7 +475,7 @@ func TestOpenRouterChatWire(t *testing.T) {
 			return
 		}
 		gotPath = r.URL.Path
-		gotAuth, gotSession, gotTitle = r.Header.Get("Authorization"), r.Header.Get("x-opencode-session"), r.Header.Get("X-Title")
+		gotAuth, gotSession, gotTitle, gotReferer, gotUA = r.Header.Get("Authorization"), r.Header.Get("x-opencode-session"), r.Header.Get("X-Title"), r.Header.Get("HTTP-Referer"), r.Header.Get("User-Agent")
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
 			t.Errorf("decode: %v", err)
 		}
@@ -511,6 +512,12 @@ func TestOpenRouterChatWire(t *testing.T) {
 	}
 	if gotTitle != "valen" {
 		t.Fatalf("title=%q", gotTitle)
+	}
+	if gotReferer != "https://github.com/keyle/valen" {
+		t.Fatalf("referer=%q", gotReferer)
+	}
+	if gotUA != userAgent {
+		t.Fatalf("ua=%q", gotUA)
 	}
 }
 

@@ -127,7 +127,10 @@ func fetchOpenRouterCredits(ctx context.Context, hc *http.Client, baseURL, apiKe
 	if err != nil {
 		return c, err
 	}
-	req.Header.Set("Authorization", "Bearer "+apiKey)
+	for k, v := range openRouterHeaders(apiKey) {
+		req.Header.Set(k, v)
+	}
+	req.Header.Set("User-Agent", userAgent)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return c, err
@@ -158,7 +161,10 @@ func fetchOpenRouterGenerationCost(ctx context.Context, hc *http.Client, baseURL
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("Authorization", "Bearer "+apiKey)
+	for k, v := range openRouterHeaders(apiKey) {
+		req.Header.Set(k, v)
+	}
+	req.Header.Set("User-Agent", userAgent)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return 0, err

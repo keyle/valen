@@ -477,8 +477,8 @@ func newHTTPClient(cfg Config) *http.Client {
 }
 
 // upstreamHTTPClient is the sessionless client for upstreams that don't use
-// Go's identity headers (OpenRouter, OpenAI): the shared keep-alive pool
-// without the x-opencode-session/UA transport.
+// Go's session header (OpenRouter, OpenAI): the shared keep-alive pool
+// without headerTransport; identity headers are stamped per request instead.
 var upstreamHTTPClient = &http.Client{Transport: sharedTransport}
 
 // providerHTTPClient picks the client for cfg's provider. Go and Zen keep the

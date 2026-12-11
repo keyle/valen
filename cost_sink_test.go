@@ -146,6 +146,9 @@ func TestSinkReconcilesCancelledGeneration(t *testing.T) {
 			if r.URL.Query().Get("id") != "gen-cancel" {
 				t.Errorf("generation id=%q", r.URL.Query().Get("id"))
 			}
+			if r.Header.Get("Authorization") != "Bearer or-key" || r.Header.Get("X-Title") != "valen" || r.Header.Get("User-Agent") != userAgent || r.Header.Get("HTTP-Referer") != "https://github.com/keyle/valen" {
+				t.Errorf("generation headers auth=%q title=%q ua=%q referer=%q", r.Header.Get("Authorization"), r.Header.Get("X-Title"), r.Header.Get("User-Agent"), r.Header.Get("HTTP-Referer"))
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"data":{"id":"gen-cancel","total_cost":0.007}}`))
 			return

@@ -137,10 +137,10 @@ Chat requests are `POST {base_url}/chat/completions` with
 request:
 
 - `x-opencode-session: <stable id>` — routing and prompt-cache affinity
-- `User-Agent: valen/<version> (opencode-compatible agent harness)` — an
-  honest SDK identity (`version` stamps via `make prod` ldflags, else `dev`).
-  `web_search`/`web_fetch` instead send a browser UA, where scraped sites'
-  bot defenses expect one.
+- `User-Agent: github.com/keyle/valen/<version>` (plus `(opencode-compatible
+  agent harness)`) — an honest SDK identity (`version` stamps via `make prod`
+  ldflags, else `dev`). `web_search`/`web_fetch` instead send a browser UA,
+  where scraped sites' bot defenses expect one.
 
 On chat both are stamped by `headerTransport` in `main.go`, so they survive
 retries and apply to every call the OpenAI client makes. The `messages` and
@@ -188,10 +188,14 @@ plus/flash family (all `qwen*` except `qwen3.8-max`) → `/messages`, and
 big-pickle) → `/chat/completions`. Zen's native-API Gemini models are
 filtered out of the catalog as unsupported.
 `openrouter/…` models always use OpenRouter's OpenAI-compatible
-`POST https://openrouter.ai/api/v1/chat/completions` (bearer key plus
-`X-Title: valen`, no Go session header) with the vendor/model ID on the
-wire and `reasoning_effort` for thinking; family levels resolve through
-the vendor segment (`openrouter/moonshotai/kimi-k3` → `kimi-k3` rules).
+`POST https://openrouter.ai/api/v1/chat/completions` (bearer key plus app
+attribution — `HTTP-Referer: https://github.com/keyle/valen`, stable title
+`X-Title: valen`, version in the shared User-Agent; no Go session header)
+with the vendor/model ID on the wire and `reasoning_effort` for thinking;
+family levels resolve through the vendor segment
+(`openrouter/moonshotai/kimi-k3` → `kimi-k3` rules). The same attribution
+headers ride every other OpenRouter call too (catalog, credits,
+generation, thinking probes), built by `openRouterHeaders`.
 `openai/…` models always use OpenAI's Responses API
 (`POST https://api.openai.com/v1/responses`, bearer `OPENAI_API_KEY`, no Go
 session header) with the bare model ID on the wire and `reasoning.effort` for
