@@ -155,3 +155,18 @@ func TestIndentListContinuationsDirect(t *testing.T) {
 		t.Fatalf("continuation not indented:\n%s", got)
 	}
 }
+
+func TestIndentListContinuationsReflowsOverflow(t *testing.T) {
+	in := "4. Nested indentation produces wrong scopes. Dedent emits only one token and pushes the new width instead of popping \n" +
+		"the stack ( lex.ml:272-297 ). In my nested-definition test, the outer call became part of the inner definition. Empty\n" +
+		"lines also generate spurious dedent/indent pairs and can discard following expressions."
+	got := ansi.Strip(indentListContinuations(in, 117))
+	if !strings.Contains(got, "\n   Empty lines also generate") {
+		t.Fatalf("overflow split a phrase across separate continuation lines:\n%s", got)
+	}
+	for i, line := range strings.Split(got, "\n") {
+		if ansi.StringWidth(line) > 117 {
+			t.Fatalf("line %d exceeds width: %q", i, line)
+		}
+	}
+}

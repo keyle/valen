@@ -437,6 +437,13 @@ func parseListMarker(plain string) (listItemCtx, bool) {
 	return listItemCtx{}, false
 }
 
+func trimRendered(s string) string {
+	plain := ansi.Strip(s)
+	left := len(plain) - len(strings.TrimLeft(plain, " "))
+	right := ansi.StringWidth(strings.TrimRight(plain, " "))
+	return ansi.Cut(s, left, right)
+}
+
 // indentListContinuations gives glamour list items a hanging indent: wrapped
 // continuation lines get markerWidth extra spaces so they align under the
 // item text instead of the bullet. Lines that would overflow width are
@@ -446,7 +453,8 @@ func indentListContinuations(rendered string, width int) string {
 	lines := strings.Split(rendered, "\n")
 	out := make([]string, 0, len(lines))
 	var cur *listItemCtx
-	for _, line := range lines {
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
 		plain := ansi.Strip(line)
 		if strings.TrimSpace(plain) == "" {
 			out = append(out, line)
@@ -473,13 +481,38 @@ func indentListContinuations(rendered string, width int) string {
 		gutter := strings.Repeat(" ", cur.marker)
 		newLine := gutter + line
 		if width > 0 && ansi.StringWidth(newLine) > width {
-			limit := width - cur.indent - cur.marker
-			content := strings.TrimLeft(newLine, " ")
+			prefix := gutter + strings.Repeat(" ", cur.indent)
+			content := trimRendered(newLine)
+			if ansi.StringWidth(prefix+content) <= width {
+				out = append(out, prefix+content)
+				continue
+			}
+			limit := width - ansi.StringWidth(prefix)
 			if limit > 0 && content != "" {
+				indent := len(plain) - len(strings.TrimLeft(plain, " "))
+				for i+1 < len(lines) {
+					next := lines[i+1]
+					nextPlain := ansi.Strip(next)
+					if strings.TrimSpace(nextPlain) == "" {
+						break
+					}
+					if _, ok := parseListMarker(nextPlain); ok {
+						break
+					}
+					if strings.Contains(nextPlain, "│") || strings.HasPrefix(strings.TrimSpace(nextPlain), "--------") {
+						break
+					}
+					nextIndent := len(nextPlain) - len(strings.TrimLeft(nextPlain, " "))
+					if nextIndent != indent {
+						break
+					}
+					i++
+					content += " " + trimRendered(next)
+				}
 				wrapped := ansi.Wrap(content, limit, " ")
 				parts := strings.Split(wrapped, "\n")
-				for i, p := range parts {
-					parts[i] = gutter + strings.Repeat(" ", cur.indent) + p
+				for j, p := range parts {
+					parts[j] = prefix + p
 				}
 				out = append(out, strings.Join(parts, "\n"))
 				continue
