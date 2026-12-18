@@ -86,6 +86,15 @@ func inExtraRoot(abs string) bool {
 	return false
 }
 
+func inSharedTmp(abs string) bool {
+	for _, dir := range sharedTmpPaths() {
+		if withinRoot(dir, abs) {
+			return true
+		}
+	}
+	return false
+}
+
 // getFileRoot returns the sandbox root, falling back to the process cwd.
 func getFileRoot() string {
 	fileRootMu.Lock()
@@ -207,19 +216,17 @@ func accessFolder(abs string) string {
 	return filepath.Dir(abs)
 }
 
-// canonicalAccessPath resolves symlinks for access checks: the exact path
-// when it exists (follows link files), else the resolved parent joined with
-// the base name (covers writes through a symlinked dir and new files).
-// Falls back to abs when nothing exists yet.
+// canonicalAccessPath resolves symlinks for access checks, including the
+// nearest existing ancestor when the target or its parent does not exist yet.
 func canonicalAccessPath(abs string) string {
 	if r, err := filepath.EvalSymlinks(abs); err == nil {
 		return r
 	}
 	dir := filepath.Dir(abs)
-	if rd, err := filepath.EvalSymlinks(dir); err == nil {
-		return filepath.Join(rd, filepath.Base(abs))
+	if dir == abs {
+		return abs
 	}
-	return abs
+	return filepath.Join(canonicalAccessPath(dir), filepath.Base(abs))
 }
 
 // inRootOrWorktree reports whether abs is inside the root or a sibling git
@@ -262,9 +269,9 @@ func approvedDirs(m map[string]bool) []string {
 func isWriteOp(op string) bool { return op == "write" || op == "edit" }
 
 // allowedWithoutPrompt reports read access without asking: any folder approved
-// for read or write (this session or in access.toml) and inside the root, an
-// extra -dir root, or a sibling worktree, unless persistently denied. A
-// persistent deny is checked first and beats every allow, workdir included.
+// for read or write (this session or in access.toml) and inside the root,
+// /tmp/valen, an extra -dir root, or a sibling worktree, unless persistently
+// denied. A persistent deny is checked first and beats every allow, workdir included.
 // Both the lexical path and its symlink-resolved canonical must pass; callers
 // check both.
 func allowedWithoutPrompt(root, abs string) bool {
@@ -274,7 +281,7 @@ func allowedWithoutPrompt(root, abs string) bool {
 	if accessDenied(abs) {
 		return false
 	}
-	if inRootOrWorktree(root, abs) || inExtraRoot(abs) {
+	if inRootOrWorktree(root, abs) || inExtraRoot(abs) || inSharedTmp(abs) {
 		return true
 	}
 	for _, dir := range approvedDirs(approvedRead) {
@@ -292,13 +299,13 @@ func allowedWithoutPrompt(root, abs string) bool {
 
 // allowedWriteWithoutPrompt reports write access without asking: a folder
 // approved specifically for write or edit this session (a read-only approval
-// does not count), or inside the root, an extra -dir root, or a sibling
-// worktree — unless persistently denied (checked first, workdir included).
+// does not count), or inside the root, /tmp/valen, an extra -dir root, or a
+// sibling worktree — unless persistently denied (checked first, workdir included).
 func allowedWriteWithoutPrompt(root, abs string) bool {
 	if accessDenied(abs) {
 		return false
 	}
-	if inRootOrWorktree(root, abs) || inExtraRoot(abs) {
+	if inRootOrWorktree(root, abs) || inExtraRoot(abs) || inSharedTmp(abs) {
 		return true
 	}
 	for _, dir := range approvedDirs(approvedWritable) {
@@ -376,9 +383,9 @@ func accessOpName(op string) string {
 	return "read"
 }
 
-// checkFileAccess allows paths inside the root, inside a sibling worktree of
-// the same repo, inside an extra -dir root, or inside a previously approved
-// folder; anything else asks the user (per folder) via the active
+// checkFileAccess allows paths inside the root, /tmp/valen, a sibling worktree
+// of the same repo, an extra -dir root, or a previously approved folder;
+// anything else asks the user (per folder) via the active
 // AskUserQuestion prompter. Without an interactive frontend there is nobody to
 // ask, so the access is denied with a sandbox line naming the folder to grant.
 func checkFileAccess(ctx context.Context, op, abs string) error {
@@ -429,9 +436,9 @@ func checkFileAccess(ctx context.Context, op, abs string) error {
 		return nil
 	}
 	if askPrompter == nil {
-		roots := append([]string{root}, getExtraRoots()...)
+		roots := append([]string{root, sharedTmp}, getExtraRoots()...)
 		return errors.New(denialText(accessOpName(op), abs,
-			"outside every allowed root ("+strings.Join(roots, ", ")+"); file tools may only touch the workdir, extra -dir roots or folders approved by the user, and there is no interactive prompter in this run to approve it",
+			"outside every allowed root ("+strings.Join(roots, ", ")+"); file tools may only touch the workdir, /tmp/valen, extra -dir roots or folders approved by the user, and there is no interactive prompter in this run to approve it",
 			"re-run valen with -dir "+folder+" (repeatable) or approve the folder when a prompt is available"))
 	}
 	unlock, err := lockGate(ctx)

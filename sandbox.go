@@ -3,7 +3,7 @@ package main
 // Shell sandbox. Every `shell` command runs under an OS-enforced policy:
 //
 //   - writes only inside the workdir, sibling git worktrees, folders the user
-//     approved for write this session (see checkFileAccess), shared /tmp, the
+//     approved for write this session (see checkFileAccess), /tmp/valen, the
 //     private temp dir and tool caches. Read approvals re-expose reads only;
 //     a read approval never grants writes;
 //   - $HOME is hidden (reads and writes ask first via gateShell), as are
@@ -38,8 +38,26 @@ import (
 	"sync/atomic"
 )
 
-// sharedTmp is the shared scratch dir shell may use without asking.
-const sharedTmp = "/tmp"
+// sharedTmp is the shared scratch dir file tools and shell may use without asking.
+const sharedTmp = "/tmp/valen"
+
+func ensureSharedTmp() error {
+	if err := os.MkdirAll(sharedTmp, 0o700); err != nil {
+		return fmt.Errorf("scratch dir %s: %w", sharedTmp, err)
+	}
+	fi, err := os.Lstat(sharedTmp)
+	if err != nil {
+		return fmt.Errorf("scratch dir %s: %w", sharedTmp, err)
+	}
+	if !fi.IsDir() {
+		return fmt.Errorf("scratch path %s is not a directory", sharedTmp)
+	}
+	return nil
+}
+
+func sharedTmpPaths() []string {
+	return []string{sharedTmp, filepath.Join(real(filepath.Dir(sharedTmp)), filepath.Base(sharedTmp))}
+}
 
 // defaultShell is the interpreter used when -shell is not given.
 const defaultShell = "sh"
@@ -339,7 +357,7 @@ func parseSandboxDenial(out string) *Denial {
 // sandbox denial, so the model knows what to do instead of retrying blindly.
 func sandboxHint(command string) string {
 	return denialText("write", oneLine(command, 160),
-		"the OS sandbox stops commands from changing files outside the workdir, extra -dir roots, sibling git worktrees, /tmp, the private temp dir, tool caches and folders approved this session; $HOME and access.toml denies stay blocked",
+		"the OS sandbox stops commands from changing files outside the workdir, extra -dir roots, sibling git worktrees, /tmp/valen, the private temp dir, tool caches and folders approved this session; $HOME and access.toml denies stay blocked",
 		"re-run valen with -dir <folder> (repeatable) or approve the folder, then rerun the command")
 }
 
@@ -440,10 +458,11 @@ func scrubShellEnv() []string {
 
 // writableRoots lists the existing, symlink-resolved directories shell may
 // write to. Paths must exist: both backends refuse to bind a missing path.
-// Shared /tmp is writable by default (scratch space, and the preferred place
-// for git worktrees: `git worktree add /tmp/<name>`). /var/tmp is not. The
-// private per-user temp dir (os.TempDir, /var/folders/... on macOS, used by
-// t.TempDir and go builds) stays writable so `go test` never prompts.
+// /tmp/valen is writable by default (scratch space, and the preferred place
+// for git worktrees: `git worktree add /tmp/valen/<name>`). Other shared temp
+// paths, including /var/tmp, are not. The private per-user temp dir (os.TempDir,
+// /var/folders/... on macOS, used by t.TempDir and go builds) stays writable so
+// `go test` never prompts.
 // $HOME (or an ancestor) is never a writable root, however it was granted:
 // approving a file directly in $HOME makes the folder unit $HOME, and binding
 // it would erase the home confinement (secrets stay denied, but unrelated dirs

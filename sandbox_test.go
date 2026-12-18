@@ -205,6 +205,9 @@ func TestSandboxHidesCredentialDirs(t *testing.T) {
 
 func TestWritableRootsContents(t *testing.T) {
 	root := useTempRoot(t)
+	if err := ensureSharedTmp(); err != nil {
+		t.Fatal(err)
+	}
 	got := writableRoots()
 	if !contains(got, real(root)) {
 		t.Fatalf("root missing from %v", got)
@@ -214,9 +217,9 @@ func TestWritableRootsContents(t *testing.T) {
 			t.Fatalf("too broad: %q", p)
 		}
 	}
-	// Shared /tmp is writable by default (worktrees and scratch files).
+	// Shared scratch is writable by default (worktrees and scratch files).
 	if tmp := real(sharedTmp); !contains(got, tmp) {
-		t.Fatalf("/tmp should be writable by default: %v", got)
+		t.Fatalf("%s should be writable by default: %v", sharedTmp, got)
 	}
 }
 
@@ -240,20 +243,51 @@ func TestSandboxLetsGitResolveWorkdirParents(t *testing.T) {
 	}
 }
 
-func TestSandboxAllowsSharedTmp(t *testing.T) {
+func TestSharedTmpAllowsFileToolsAndShell(t *testing.T) {
 	useTempRoot(t)
+	useAccessFile(t)
+	if err := ensureSharedTmp(); err != nil {
+		t.Fatal(err)
+	}
 	dir, err := os.MkdirTemp(sharedTmp, "valen-sbx-test-")
 	if err != nil {
-		t.Skipf("cannot create dir in /tmp: %v", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	f := filepath.Join(dir, "f.txt")
-	sh(t, "echo hi > "+f)
-	if b, err := os.ReadFile(f); err != nil || strings.TrimSpace(string(b)) != "hi" {
-		t.Fatalf("/tmp should be writable: %q %v", b, err)
+	ctx := context.Background()
+	f := filepath.Join(dir, "nested", "f.txt")
+	if _, err := WriteTool().Fn(ctx, `{"path":`+quoteJSON(f)+`,"content":"hi"}`); err != nil {
+		t.Fatalf("file write in shared scratch: %v", err)
 	}
-	if err := gateShell(context.Background(), "echo hi > "+f, false); err != nil {
-		t.Fatalf("/tmp must not prompt: %v", err)
+	if out, err := ReadTool().Fn(ctx, `{"path":`+quoteJSON(f)+`}`); err != nil || !strings.Contains(out, "1: hi") {
+		t.Fatalf("file read in shared scratch: %q %v", out, err)
+	}
+	link := filepath.Join(dir, "escape")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Fatal(err)
+	}
+	escape := filepath.Join(link, "new", "x.txt")
+	if err := checkFileAccess(ctx, "write", escape); err == nil {
+		t.Fatal("shared scratch must not allow symlink escapes")
+	}
+	if err := gateShell(ctx, "echo x > "+escape, false); err == nil {
+		t.Fatal("shell must not follow shared scratch symlink escapes")
+	}
+	denied := filepath.Join(dir, "denied")
+	if err := os.Mkdir(denied, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveAccessRule(ruleDeny, denied); err != nil {
+		t.Fatal(err)
+	}
+	if err := gateShell(ctx, "echo x > "+filepath.Join(denied, "new", "x.txt"), false); err == nil || !strings.Contains(err.Error(), "deny") {
+		t.Fatalf("persistent denies must cover shared scratch aliases: %v", err)
+	}
+	if err := gateShell(ctx, "echo shell > "+f, false); err != nil {
+		t.Fatalf("%s must not prompt: %v", sharedTmp, err)
+	}
+	if out := sh(t, "echo shell > "+f+" && cat "+f); out != "shell" {
+		t.Fatalf("shell write in shared scratch: %q", out)
 	}
 }
 
@@ -267,11 +301,11 @@ func TestShellOutsidePaths(t *testing.T) {
 		"go vet ./...":               0,
 		"ls":                         0,
 		"cat /etc/passwd":            1,
-		"echo hi > /tmp/x":           0,
+		"echo hi > /tmp/valen/x":     0,
 		"cat ~/.zshrc":               1,
 		"go test $(go list ./... | grep -v /vendor/)": 0,
 		"go test ./... | grep -v /pkg/":               0,
-		"go test -coverprofile=/tmp/c.out ./...":      0,
+		"go test -coverprofile=/tmp/c.out ./...":      1,
 		"ls /dev/null":                                0,
 		"ls /usr/bin":                                 0,
 		`cd "$(pwd)/" && ls`:                          0,
@@ -594,6 +628,9 @@ func TestCheckFileAccessBlocksSymlinkEscape(t *testing.T) {
 	}
 	if err := checkFileAccess(context.Background(), "read", filepath.Join(dirLink, "secret.txt")); err == nil {
 		t.Fatal("symlinked dir escape must deny without approval")
+	}
+	if err := checkFileAccess(context.Background(), "write", filepath.Join(dirLink, "new", "escape.txt")); err == nil {
+		t.Fatal("nested write through a symlinked dir must deny without approval")
 	}
 }
 

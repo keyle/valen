@@ -1,12 +1,12 @@
 package main
 
 // Prompt-before-run for shell. The OS sandbox (sandbox.go) bounds WHERE a
-// command can write and read ($HOME and shared /tmp fail closed) and whether
-// it can reach the network; this file covers WHAT it does inside those
+// command can write and read ($HOME and other outside paths fail closed) and
+// whether it can reach the network; this file covers WHAT it does inside those
 // bounds. Network use, a short list of destructive commands (each once per
 // session) and explicit outside-workdir paths (once per folder via
 // checkFileAccess, so `cat /etc/passwd` or `cat ~/notes` ask like `git push`
-// does while `go test -run 'Test' .` and shared /tmp never prompt) ask first.
+// does while `go test -run 'Test' .` and /tmp/valen never prompt) ask first.
 // The command-text match is best-effort (a script can hide `git push`); the
 // sandbox is the boundary, this is the speed bump for honest mistakes.
 
@@ -256,18 +256,18 @@ var outsidePathRe = regexp.MustCompile("(?:^|[\\s\"'=:,(<>|;&])(~(?:/[^\\s'\"`;|
 var rootPathRe = regexp.MustCompile(`(?:^|[\s;|&(])["']?/["']?(?:$|[\s;|&)])`)
 
 // shellSafePrefixes are absolute prefixes that never trigger an outside
-// prompt: device nodes (`-o /dev/null`), the system toolchain, and tool
-// caches needed for builds, and shared /tmp (writable by the sandbox, the
-// preferred place for worktrees). It also carries the harmless system config
+// prompt: device nodes (`-o /dev/null`), the system toolchain, tool caches
+// needed for builds, and /tmp/valen (writable by the sandbox, the preferred
+// place for worktrees). It also carries the harmless system config
 // files the sandbox re-allows for reads (systemReadOnlyPaths), so `cat
 // /etc/gitconfig` needs no approval while `/etc/passwd` still asks. $HOME is
 // deliberately absent: explicit use asks once per folder via checkFileAccess.
 func shellSafePrefixes() []string {
 	var out []string
-	for _, p := range []string{"/dev", "/usr", "/bin", "/sbin", "/opt", "/System", "/Library", sharedTmp} {
+	for _, p := range []string{"/dev", "/usr", "/bin", "/sbin", "/opt", "/System", "/Library"} {
 		out = append(out, p)
 	}
-	out = append(out, real(sharedTmp))
+	out = append(out, sharedTmpPaths()...)
 	if cd, err := os.UserCacheDir(); err == nil && cd != "" {
 		out = append(out, real(cd))
 	}
@@ -300,6 +300,14 @@ func shellOutsidePaths(command string) []string {
 			return
 		}
 		seen[abs] = true
+		if inSharedTmp(abs) {
+			canon := canonicalAccessPath(abs)
+			if allowedWithoutPrompt(root, abs) && allowedWithoutPrompt(root, canon) {
+				return
+			}
+			out = append(out, abs)
+			return
+		}
 		if withinRoot(root, abs) || inSiblingWorktree(root, abs) {
 			return
 		}
@@ -363,7 +371,7 @@ func shellOutsidePaths(command string) []string {
 			if t := os.TempDir(); t != "" {
 				add(filepath.Clean(t))
 			}
-			add(filepath.Clean("/tmp"))
+			add(filepath.Clean(sharedTmp))
 		}
 	}
 	// Dynamic path construction asks for /etc: the literal scan above misses

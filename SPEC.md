@@ -61,7 +61,7 @@ and exposes tools plus any number of stdio MCP servers to the model.
 | `task.go` | Foreground-only `task` subagent (explore/general, isolated history, depth 1) |
 | `sandbox*.go`, `shellgate.go` | Shell sandbox: policy in `sandbox.go`, `sandbox-exec` (macOS), `bwrap` (Linux), other OSes fail to compile; once-per-session prompts for network and destructive commands |
 | `files.go` | File builtins (`read`, `write`, `edit`, `glob`, `grep`): tool implementations, glob matching, background grep |
-| `fileaccess.go` | File-access gate: workdir/worktree roots, outside-access approval, secret/data guards |
+| `fileaccess.go` | File-access gate: workdir/worktree/`/tmp/valen` roots, outside-access approval, secret/data guards |
 | `attach.go` | Attachments: `-f`/`@`/pasted-path resolution, opencode-style text and folder inlining, image sniffing, resizing and caps, and the wire-only image parts per transport (chat `image_url`, messages `image`, responses `input_image`) |
 | `clipboard.go` | Screenshot paste: `pbpaste`/`wl-paste`/`xclip` probe with timeout and output cap, content-addressed cache under `$XDG_CACHE_HOME/valen/attachments`, 7-day / 200-entry prune |
 | `ask.go` | `AskUserQuestion` contract, headless prompting/confirmation, answer formatting |
@@ -437,13 +437,15 @@ File tools and `shell` share one sandbox root: the startup directory,
 (`./valen ~/Code/something`). `-dir` is repeatable: the first path is the
 workdir, the rest are extra read+write roots for the run (like a temporary
 `[sandbox] allow`); they apply to file tools, the shell gate and the kernel
-policy, and are listed in the system prompt. Paths escaping every root pause
-for approval through the active `AskUserQuestion` frontend (one answer covers
+policy, and are listed in the system prompt. The shared `/tmp/valen` scratch
+directory is created at startup; file tools and shell can read, write, and create
+there without asking. Other `/tmp` paths are not part of this root. Paths escaping
+every root pause for approval through the active `AskUserQuestion` frontend (one answer covers
 the whole folder; allow and deny are both remembered for the session, including
 by parallel subagents, which wait on one shared prompt gate and reuse the
 answer instead of re-asking; shell `network`/destructive-label approvals behave
-the same; see "Access prompts" below). Paths that do not exist are refused
-without a prompt (a write may create the file, but its parent folder must
+the same; see "Access prompts" below). Paths outside those roots that do not
+exist are refused without a prompt (a write may create the file, but its parent folder must
 already exist). A read approval grants read only; write
 and edit ask separately and grant read and write. Sibling git worktrees of the
 same repo (`git worktree list`) are in scope and never prompt. Without an
@@ -458,15 +460,15 @@ so the model can explain and the caller can retry with the access granted.
 selects another interpreter (e.g. `-shell /bin/bash`):
 
 - **Writes** only in the workdir, extra `-dir` roots, sibling git worktrees,
-  folders approved for write (this session or in `access.toml`), the private
-  temp dir and tool caches
+  `/tmp/valen`, folders approved for write (this session or in `access.toml`), the
+  private temp dir and tool caches
   (`~/go`, `~/.cache`, `~/.npm`, `~/.cargo`, `~/fvm`, `~/.fvm`, `~/.pub-cache`,
-  `~/.rustup`, `~/.gradle`, the user cache dir). Shared `/tmp` and `$HOME` are not
-  writable by default: explicit use asks once per folder via `shellgate.go`,
-  like `git push` does. `$HOME` itself is never a writable root, however it was
-  granted (a folder approval for a file directly in `$HOME`, `[sandbox] allow`,
-  or `access.toml write` naming it): the grant is dropped so home confinement
-  stays; subdirs of `$HOME` still grant normally.
+  `~/.rustup`, `~/.gradle`, the user cache dir). Shared `/tmp` outside
+  `/tmp/valen` and `$HOME` are not scratch roots: explicit use asks once per
+  folder via `shellgate.go`, like `git push` does. `$HOME` itself is never a
+  writable root, however it was granted (a folder approval for a file directly in
+  `$HOME`, `[sandbox] allow`, or `access.toml write` naming it): the grant is
+  dropped so home confinement stays; subdirs of `$HOME` still grant normally.
 - **Reads**: `$HOME` is hidden (reads ask once per folder, then the approved
   folder is re-allowed read-only), as are credential files (`~/.ssh`, `~/.aws`,
   `~/.gnupg`, `~/.kube`, `~/.docker`, `~/.azure`, `~/.netrc`, `~/.npmrc`,
@@ -490,7 +492,7 @@ selects another interpreter (e.g. `-shell /bin/bash`):
   the user is asked once per session.
 - **Ask once per session** before `git push`, `git reset --hard`, `git clean`,
   `rm -r` and `sudo`, and once per folder before explicit outside-workdir
-  paths (`/tmp/...`, `/etc/passwd`, `~/...`) (`shellgate.go`). `--exec`
+  paths (`/tmp/other-file`, `/etc/passwd`, `~/...`) (`shellgate.go`). `--exec`
   pre-approves those destructive commands for the run without a prompt. Both
   run flags are session-only, apply to subagents too, and still lose to a
   persistent `[shell] deny` / `deny` rule. Text matching is best-effort; the

@@ -257,6 +257,9 @@ func start() error {
 		return fmt.Errorf("workdir: %w", err)
 	}
 	setExtraRoots(extraRoots)
+	if err := ensureSharedTmp(); err != nil {
+		return err
+	}
 
 	// Resume loads before the config so the saved ID can win over the
 	// default new one, and before any client captures cfg.SessionID.

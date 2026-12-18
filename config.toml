@@ -126,7 +126,7 @@ thinking = "high"
                                 # bottom edge. <= 0 uses the 50ms default.
 
 [sandbox]                       # shell sandbox policy (optional; every key has a built-in default).
-# allow = ["/opt/homebrew"]     # extra read+write roots, on top of the built-ins (workdir, /tmp,
+# allow = ["/opt/homebrew"]     # extra read+write roots, on top of the built-ins (workdir, /tmp/valen,
                                 # ~/go ~/.cache ~/.npm ~/.cargo ~/fvm ~/.fvm ~/.pub-cache ~/.rustup ~/.gradle).
                                 # ~ itself is never writable (home confinement stays).
 # deny = []                     # extra hidden paths; win over every allow. Secrets are always hidden.
@@ -160,8 +160,9 @@ blink = false
 # File tools (read, write, edit, glob, grep) and shell are scoped to the
 # workdir: the startup directory, `-dir <path>`, or a positional directory in
 # TUI mode (e.g. `./valen ~/Code/something`). Sibling git worktrees of the
-# same repo are allowed. Other paths outside ask for approval once per folder
-# via AskUserQuestion; without an interactive frontend they are denied.
+# same repo and /tmp/valen scratch space are allowed without asking. Other paths
+# outside ask for approval once per folder via AskUserQuestion; without an
+# interactive frontend they are denied.
 # `shell` additionally runs in an OS sandbox (macOS sandbox-exec, Linux bwrap):
 # it can write only to those same places plus temp/cache dirs, cannot see
 # credential files (~/.ssh, ~/.aws, .env files, ...) and has no network unless

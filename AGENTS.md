@@ -44,13 +44,13 @@ How to work in this repo: fast loop, small steps, together.
 
 ## Git
 
-- Worktrees live under `/tmp` (paths beside the repo are not writable under
-  the sandbox): `git worktree add /tmp/<name> -b <branch> origin/master`
+- Worktrees live under `/tmp/valen` (paths beside the repo are not writable under
+  the sandbox): `git worktree add /tmp/valen/<name> -b <branch> origin/master`
   after `git fetch origin`.
 - If that hits "Operation not permitted" from a tracked secret (e.g.
   `.env*`), add `--no-checkout`, exclude it
-  (`git -C /tmp/<name> sparse-checkout set --no-cone '/*' '!/<file>'`),
-  then `git -C /tmp/<name> checkout`.
+  (`git -C /tmp/valen/<name> sparse-checkout set --no-cone '/*' '!/<file>'`),
+  then `git -C /tmp/valen/<name> checkout`.
 - Keep history linear — rebase the branch onto `origin/master`, never merge
   `master` back and forth. Merge back with `git merge --ff-only <branch>`,
   then remove the worktree and branch.

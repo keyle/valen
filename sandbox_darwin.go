@@ -50,7 +50,7 @@ func sandboxNestingError() error {
 // In SBPL later rules win, so allows come after the denies they override:
 // $HOME (and credential paths) are denied, then the safe subset (workdir,
 // sibling worktrees, approved folders, private temp, tool caches) is
-// re-allowed for both reads and writes (shared /tmp included).
+// re-allowed for both reads and writes (/tmp/valen included).
 func sandboxArgv(command string, p sandboxPolicy) (string, []string, error) {
 	if _, err := os.Stat(sandboxExec); err != nil {
 		return "", nil, fmt.Errorf("shell sandbox unavailable: %s not found", sandboxExec)

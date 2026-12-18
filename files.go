@@ -51,7 +51,7 @@ var (
 func ReadTool() Tool {
 	return Tool{
 		Name:        "read",
-		Description: "Read a file from the workdir. Lines are prefixed with their number (e.g. `12: code`); when editing, use the exact file text without numbers.",
+		Description: "Read a file from the workdir or /tmp/valen. Lines are prefixed with their number (e.g. `12: code`); when editing, use the exact file text without numbers.",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"file path, relative to the workdir or absolute"},"offset":{"type":"integer","description":"first line to show, 1-indexed (default 1)"},"limit":{"type":"integer","description":"max lines to show (default 2000, max 5000)"}},"required":["path"]}`),
 		Fn: func(ctx context.Context, args string) (string, error) {
 			var a struct {
@@ -144,7 +144,7 @@ func lockPath(abs string) (unlock func()) {
 func WriteTool() Tool {
 	return Tool{
 		Name:        "write",
-		Description: "Create or overwrite a file in the workdir, creating parent directories as needed.",
+		Description: "Create or overwrite a file in the workdir or /tmp/valen, creating parent directories as needed.",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"file path, relative to the workdir or absolute"},"content":{"type":"string","description":"full file content"}},"required":["path","content"]}`),
 		Fn: func(ctx context.Context, args string) (string, error) {
 			if prompts.IsPlanMode(ctx) {
@@ -259,7 +259,7 @@ func EditTool() Tool {
 func GlobTool() Tool {
 	return Tool{
 		Name:        "glob",
-		Description: "List files under the workdir matching a glob pattern (supports *, ?, [...] and **).",
+		Description: "List files under the workdir or /tmp/valen matching a glob pattern (supports *, ?, [...] and **).",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string","description":"glob pattern, e.g. **/*.go"},"path":{"type":"string","description":"base directory to search (default .)"}},"required":["pattern"]}`),
 		Fn: func(ctx context.Context, args string) (string, error) {
 			var a struct {
@@ -386,7 +386,7 @@ func GlobTool() Tool {
 func GrepTool() Tool {
 	return Tool{
 		Name:        "grep",
-		Description: "Search file contents in the workdir with a regexp. Returns file:line matches.",
+		Description: "Search file contents in the workdir or /tmp/valen with a regexp. Returns file:line matches.",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string","description":"regexp to search for"},"path":{"type":"string","description":"file or directory to search (default .)"},"include":{"type":"string","description":"optional glob filter, e.g. *.go"}},"required":["pattern"]}`),
 		Fn: func(ctx context.Context, args string) (string, error) {
 			var a struct {
