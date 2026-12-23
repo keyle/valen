@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -858,6 +859,72 @@ func TestTUIHeaderVersionUntilTitled(t *testing.T) {
 	m.session.Title = "fix the login redirect bug"
 	if header := ansi.Strip(m.headerView()); strings.Contains(header, "1.2.3") {
 		t.Fatalf("titled header must drop the version:\n%s", header)
+	}
+}
+
+// TestTUISaveExportsPromptsAndReplies: /save writes valen-<slug>.md into the
+// working folder with prompts (steers included) and replies only — thinking
+// and tool records stay out of the export.
+func TestTUISaveExportsPromptsAndReplies(t *testing.T) {
+	root := t.TempDir()
+	oldRoot := getFileRoot()
+	setFileRoot(root)
+	t.Cleanup(func() { setFileRoot(oldRoot) })
+	m := newTestModel(t, testConfig("https://unused"))
+
+	m.handleCommand("/save")
+	if !m.noticeErr || !strings.Contains(m.notice, "Nothing to save") {
+		t.Fatalf("empty /save must refuse, got notice=%q err=%v", m.notice, m.noticeErr)
+	}
+
+	m.session.Title = "Fix the login redirect bug!"
+	m.session.Turns = []Turn{{
+		At:       time.Date(2026, 12, 22, 14, 3, 0, 0, time.UTC),
+		Prompt:   "fix the login redirect bug on retry",
+		Thinking: "secret reasoning",
+		Tools:    []ToolRecord{{Name: "read", Args: `{"path":"a"}`, Output: "tool output noise"}},
+		Steers:   []Steer{{Text: "also check the session cookie"}},
+		Reply:    "Fixed it — see below.",
+	}}
+	m.handleCommand("/save")
+	if m.noticeErr {
+		t.Fatalf("/save failed: %s", m.notice)
+	}
+	b, err := os.ReadFile(filepath.Join(root, "valen-fix-the-login-redirect-bug.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(b)
+	for _, want := range []string{
+		"# Fix the login redirect bug!\n",
+		"## You · 2026-12-22 14:03\n\nfix the login redirect bug on retry",
+		"### You (steer)\n\nalso check the session cookie",
+		"## Assistant\n\nFixed it — see below.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("/save output missing %q:\n%s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"secret reasoning", "tool output noise", `"path":"a"`, "<details>"} {
+		if strings.Contains(got, unwanted) {
+			t.Fatalf("/save output must exclude %q:\n%s", unwanted, got)
+		}
+	}
+	if want := "valen-fix-the-login-redirect-bug.md"; !strings.Contains(m.notice, want) {
+		t.Fatalf("notice must name the saved file %q, got %q", want, m.notice)
+	}
+
+	// No title: the slug falls back to the first prompt, then the session ID.
+	m.session.Title = ""
+	m.session.Turns = []Turn{{Prompt: "Hello, World! Again", Reply: "r"}}
+	m.handleCommand("/save")
+	if _, err := os.Stat(filepath.Join(root, "valen-hello-world-again.md")); err != nil {
+		t.Fatalf("prompt-slug file missing: %v (notice=%q)", err, m.notice)
+	}
+	m.session.Turns = []Turn{{Prompt: "!!!", Reply: "r"}}
+	m.handleCommand("/save")
+	if _, err := os.Stat(filepath.Join(root, "valen-ses-tui.md")); err != nil {
+		t.Fatalf("id-slug file missing: %v (notice=%q)", err, m.notice)
 	}
 }
 

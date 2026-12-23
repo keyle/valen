@@ -626,7 +626,11 @@ shortcut (and the shortcut line above).
 Slash commands: `/help` `/history` `/sessions` (`/resume`, `/continue` — resume most recent) `/tools` `/slots` `/errors` `/think` `/save` `/copy`
 `/clear` `/new` `/compact` (`/summarize` alias) `/plan` `/allow-all [on|off]` `/models [filter]` `/effort [level]` (`/thinking` alias) `/route [none|floor|nitro|exacto]` `/quit` (`:q` alias).
 `/allow-all` skips file/folder, network and destructive-command prompts for the
-session (persistent deny rules and `.env` secrets still apply).
+session (persistent deny rules and `.env` secrets still apply). `/save` writes
+the session's prompts (steers included) and replies as markdown to
+`valen-<session-slug>.md` in the working folder — slug from the session title,
+then the first prompt, then the session ID; thinking and tool records are
+excluded (they stay in the JSONL log).
 
 ## Streaming (live)
 

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/sashabaranov/go-openai"
@@ -106,25 +108,75 @@ func (m *tuiModel) compactCmd() tea.Cmd {
 	}
 }
 
+func slugify(s string) string {
+	var b strings.Builder
+	sep := false
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if sep && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			sep = false
+			b.WriteRune(unicode.ToLower(r))
+		} else {
+			sep = true
+		}
+	}
+	return b.String()
+}
+
+// exportTranscript writes prompts (including steers) and replies to
+// valen-<slug>.md in the working folder; thinking and tool records stay in
+// the JSONL log.
 func (m *tuiModel) exportTranscript() (string, bool) {
 	if m.session == nil {
 		return "No session to save.", true
 	}
-	path := fmt.Sprintf("valen-%s.md", m.session.ID)
-	var b strings.Builder
+	if len(m.session.Turns) == 0 {
+		return "Nothing to save yet.", true
+	}
+	var firstPrompt string
 	for _, t := range m.session.Turns {
-		fmt.Fprintf(&b, "## You · %s\n\n%s\n\n", t.At.Format("15:04"), t.Prompt)
-		if t.Thinking != "" {
-			fmt.Fprintf(&b, "<details><summary>thinking%s</summary>\n\n%s\n\n</details>\n\n", thinkDurSuffix(t.DurMs), t.Thinking)
+		if strings.TrimSpace(t.Prompt) != "" {
+			firstPrompt = sessionTitle(t.Prompt)
+			break
 		}
-		for _, tr := range t.Tools {
-			fmt.Fprintf(&b, "> tool `%s` `%s`%s\n>\n> %s\n\n", toolDisplayName(tr.Name, tr.Backend), truncatePlain(tr.Args, 120), toolDurSuffix(tr.DurMs), truncatePlain(tr.Output, 2000))
+	}
+	var title, slug string
+	for _, cand := range []string{m.session.Title, firstPrompt, m.session.ID} {
+		if title == "" {
+			title = strings.Join(strings.Fields(cand), " ")
+		}
+		if slug == "" {
+			slug = slugify(cand)
+		}
+	}
+	name := "valen-" + slug + ".md"
+	path := filepath.Join(getFileRoot(), name)
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s\n\n", title)
+	for _, t := range m.session.Turns {
+		if p := strings.TrimSpace(t.Prompt); p != "" {
+			head := "You"
+			if t.Plan {
+				head = "You (PLAN)"
+			}
+			if !t.At.IsZero() {
+				head += " · " + t.At.Format("2006-01-02 15:04")
+			}
+			fmt.Fprintf(&b, "## %s\n\n%s\n\n", head, p)
 		}
 		for _, st := range t.Steers {
-			fmt.Fprintf(&b, "> steer: %s\n\n", st.Text)
+			if text := strings.TrimSpace(st.Text); text != "" {
+				head := "You (steer)"
+				if st.Plan {
+					head = "You (PLAN, steer)"
+				}
+				fmt.Fprintf(&b, "### %s\n\n%s\n\n", head, text)
+			}
 		}
-		if t.Reply != "" {
-			fmt.Fprintf(&b, "%s\n\n", t.Reply)
+		if r := strings.TrimSpace(t.Reply); r != "" {
+			fmt.Fprintf(&b, "## Assistant\n\n%s\n\n", r)
 		}
 		if t.Error != nil {
 			fmt.Fprintf(&b, "> error: %s\n\n", t.Error.Title)
@@ -133,5 +185,5 @@ func (m *tuiModel) exportTranscript() (string, bool) {
 	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
 		return "Save failed: " + err.Error(), true
 	}
-	return "Saved " + path, false
+	return "Saved " + name, false
 }

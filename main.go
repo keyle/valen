@@ -85,6 +85,44 @@ func newSessionID() string {
 	return fmt.Sprintf("ses-%d", time.Now().UnixNano())
 }
 
+// setDefaultTimezone exports TZ from /etc/localtime (or /etc/timezone) when TZ
+// is unset, so sandboxed shell children inherit the host zone.
+func setDefaultTimezone(localtimePath, timezonePath string) {
+	if _, ok := os.LookupEnv("TZ"); ok {
+		return
+	}
+	var paths []string
+	if target, err := os.Readlink(localtimePath); err == nil {
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(localtimePath), target)
+		}
+		paths = append(paths, target)
+	}
+	if resolved, err := filepath.EvalSymlinks(localtimePath); err == nil {
+		paths = append(paths, resolved)
+	}
+	var candidates []string
+	for _, p := range paths {
+		p = filepath.ToSlash(filepath.Clean(p))
+		if i := strings.LastIndex(p, "/zoneinfo/"); i >= 0 {
+			candidates = append(candidates, p[i+len("/zoneinfo/"):])
+		}
+	}
+	if b, err := os.ReadFile(timezonePath); err == nil {
+		candidates = append(candidates, strings.TrimSpace(string(b)))
+	}
+	for _, zone := range candidates {
+		if zone == "" || zone == "." || zone == "Local" || strings.HasPrefix(zone, "/") ||
+			strings.ContainsAny(zone, " \t\r\n\\") || filepath.ToSlash(filepath.Clean(zone)) != zone {
+			continue
+		}
+		if _, err := time.LoadLocation(zone); err == nil {
+			_ = os.Setenv("TZ", zone)
+			return
+		}
+	}
+}
+
 func main() {
 	if err := start(); err != nil {
 		fmt.Fprintln(os.Stderr, "valen:", err)
@@ -93,6 +131,7 @@ func main() {
 }
 
 func start() error {
+	setDefaultTimezone("/etc/localtime", "/etc/timezone")
 	cfgPath := flag.String("config", "", "path to config (default: ~/.config/valen/valen.toml, seeded on first run)")
 	var dirFlags repeatedFlag
 	flag.Var(&dirFlags, "dir", "working directory: sandbox root for file tools and shell (repeatable; extra paths are additional writable roots)")

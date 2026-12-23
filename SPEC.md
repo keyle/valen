@@ -486,6 +486,10 @@ selects another interpreter (e.g. `-shell /bin/bash`):
 - **Environment**: secret-looking variables (`*_KEY`, `*_TOKEN`, passwords,
   DSNs, `DATABASE_URL`, ...) are stripped from the `sh -c` child, so
   `printenv`/`env` cannot leak valen's own keys or the user's exported secrets.
+  When `TZ` is unset, valen detects the host zone from `/etc/localtime` (or
+  `/etc/timezone`) once at startup and sets it in its own environment for shell
+  children to inherit; an explicit `TZ`, including an empty one, is left
+  untouched. Detection failure leaves the environment unchanged.
 - **Network off** (loopback egress and, on macOS, loopback bind work; see
   below) unless the call sets `network: true` or the run passes `--network`,
   which pre-approves network for shell commands without a prompt; otherwise

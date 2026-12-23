@@ -669,7 +669,7 @@ func helpBody() string {
 		{"/allow-all [on|off]", "auto-approve every access prompt this session"},
 		{"/compact", "prune + summarize older history (/summarize)"},
 		{"/copy", "copy the last reply to the clipboard"},
-		{"/save", "save the transcript"},
+		{"/save", "save prompts + replies as markdown (valen-<slug>.md)"},
 		{"/new", "start a fresh session"},
 		{"/clear", "clear the input"},
 		{"/quit", "quit (also :q)"},
