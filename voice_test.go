@@ -105,12 +105,12 @@ func TestBuildRegistryToolSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeAll(closers)
-	if want := []string{"AskUserQuestion", "todowrite", "todoread", "task"}; !slices.Equal(reg.Names(), want) {
+	if want := []string{"AskUserQuestion", "todowrite", "todoread", "skill", "task"}; !slices.Equal(reg.Names(), want) {
 		t.Fatalf("default names=%v", reg.Names())
 	}
 
 	cfg := Config{Tools: []string{"AskUserQuestion", "todowrite", "todoread", "read"}}
-	reg, closers, err = buildRegistry(ctx, cfg, "key", toolSet{noQuestion: true, noTask: true, noTodo: true}, warn)
+	reg, closers, err = buildRegistry(ctx, cfg, "key", toolSet{noQuestion: true, noTask: true, noTodo: true, noSkill: true}, warn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestVoiceRegistryIsExactAndReadOnlyInPlanMode(t *testing.T) {
 		MCPServers: []MCPServer{voiceFixtureServer()},
 	}
 	warns, warn := collectWarns()
-	registry, closers, err := buildRegistry(context.Background(), cfg, "key", toolSet{noQuestion: true, noTask: true, noTodo: true}, warn)
+	registry, closers, err := buildRegistry(context.Background(), cfg, "key", toolSet{noQuestion: true, noTask: true, noTodo: true, noSkill: true}, warn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +481,7 @@ func TestOneShotTaskProfileAndHistory(t *testing.T) {
 	if _, err := runValenCLI(t, dir, "-p", "-config", job, "again"); err != nil {
 		t.Fatal(err)
 	}
-	if got := parseWireRequest(t, take()).toolNames(); !slices.Equal(got, []string{"read", "glob", "AskUserQuestion", "todowrite", "todoread", "task"}) {
+	if got := parseWireRequest(t, take()).toolNames(); !slices.Equal(got, []string{"read", "glob", "AskUserQuestion", "todowrite", "todoread", "skill", "task"}) {
 		t.Fatalf("default tools=%v", got)
 	}
 }

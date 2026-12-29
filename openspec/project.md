@@ -23,6 +23,9 @@ Single-binary Go agent harness. No server/client split, everything in-process in
   reasoning then old turns, keeps prompts/tools; `0` disables),
   saved-session budget `saved_sessions` default `250` per project folder,
   `32768`-byte cap on the sideloaded `~/.config/valen/AGENTS.md`,
+  embedded `ste80-humanizer` skill (~58 KiB) with `skill` body cap 32 KiB /
+  ≤10 supporting paths / 120-rune catalog descriptions, plus a ~0.6 KiB
+  prose rule per system prompt,
   `100` grep matches, `1MiB/512KiB` search/fetch caps, `8000` fetch runes,
   `@` file picker index `20000` entries / `200` fuzzy choices / `8` visible rows,
   wrapped-link join window `16` rows either side of a ctrl+click,

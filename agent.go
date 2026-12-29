@@ -150,7 +150,7 @@ func runToolCalls(ctx context.Context, registry *Registry, calls []openai.ToolCa
 	}
 	for _, tc := range calls {
 		switch tc.Function.Name {
-		case "read", "glob", "grep", "web_search", "web_fetch", "task":
+		case "read", "glob", "grep", "web_search", "web_fetch", "task", "skill":
 		default:
 			return runToolCallsSerial(ctx, registry, calls, onEvent)
 		}

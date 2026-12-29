@@ -47,15 +47,15 @@ func withTaskDepth(ctx context.Context, d int) context.Context {
 // further than the depth guard allows (task itself is excluded: nesting is
 // tracked by context, and one level is enough for v1).
 var (
-	taskExploreTools = []string{"read", "glob", "grep", "web_search", "web_fetch"}
-	taskGeneralTools = []string{"read", "write", "edit", "glob", "grep", "shell", "web_search", "web_fetch"}
+	taskExploreTools = []string{"read", "glob", "grep", "web_search", "web_fetch", "skill"}
+	taskGeneralTools = []string{"read", "write", "edit", "glob", "grep", "shell", "web_search", "web_fetch", "skill"}
 )
 
 func taskSystem(kind string) string {
 	if kind == "general" {
 		return "You are a general-purpose subagent. Complete the assigned step with the tools and return a concise summary of what you did and produced (facts, file paths, commands run). Do not ask questions."
 	}
-	return "You are a read-only research subagent. Gather facts with read/glob/grep/web tools only — never edit, write, or run shell commands. Return a concise factual summary with file:line references."
+	return "You are a read-only research subagent. Gather facts with read/glob/grep/web/skill tools only — never edit, write, or run shell commands. Return a concise factual summary with file:line references."
 }
 
 // TaskTool delegates prompt to a same-model subagent via exec. exec is wired

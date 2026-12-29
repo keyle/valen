@@ -112,7 +112,7 @@ and caches stay under `$XDG_DATA_HOME/valen` (`~/.local/share/valen`).
 | `[sandbox]` | table | `allow`, `deny`, `allow_bind`, `ipc_allow` (all unset = built-in defaults) | Shell sandbox policy (see "Shell sandbox"); declared before `[input]` |
 | `[input]` | table | `blink=true, height=3` | Chatbox chrome (TUI only): block-cursor blink plus input box height in lines |
 | `[attachments]` | table | `max_bytes=20971520, max_base64_bytes=5242880, max_text_bytes=65536, max_width=2000, max_height=2000, auto_resize=true` | Attach caps (see "Attachments"), shared by `-f`/`--file`, headless `@path` and TUI paste: `max_bytes` per item before base64, `max_base64_bytes` encoded image payload ceiling, `max_width`/`max_height` pixel ceilings, `auto_resize` shrinks an over-cap image to fit (false rejects it), `max_text_bytes` inlined text/folder body per item |
-| `tools` | string[] | empty | Subset of `shell`, `web_search`, `web_fetch`, `read`, `write`, `edit`, `glob`, `grep`, `AskUserQuestion`, `todowrite`, `todoread`. `AskUserQuestion` plus `todowrite`/`todoread` plus `task` are also registered automatically when absent, so model-driven questions, the session plan, and subagent delegation work in every frontend |
+| `tools` | string[] | empty | Subset of `shell`, `web_search`, `web_fetch`, `read`, `write`, `edit`, `glob`, `grep`, `AskUserQuestion`, `todowrite`, `todoread`. `AskUserQuestion` plus `todowrite`/`todoread` plus `task` plus `skill` are also registered automatically when absent, so model-driven questions, the session plan, subagent delegation, and the built-in skill work in every frontend |
 | `mcp` | table[] | empty | Each entry needs `name` + `cmd`; optional `args`, `env` |
 
 The system prompt is built in per model family (opencode-adapted,
@@ -122,7 +122,9 @@ plus a small `<env>` header (model, workdir, platform, date). Standing
 instructions come from `~/.config/valen/AGENTS.md` (global, appended as
 "User Instructions") and `<workdir>/AGENTS.md` (project, appended as
 "Project Instructions"), each capped at 32768 bytes and applied silently on
-new sessions and every refreshed system message.
+new sessions and every refreshed system message. Every system prompt also carries a short plain-prose rule and hints at the built-in
+`ste80-humanizer` skill as preferred for substantial writing, rewriting, or
+STE work (skipping the full load on short replies; see `skill` below).
 
 Validation errors (missing `model`, MCP entry without `cmd`, unreadable file)
 exit non-zero before any network call. Missing API keys are not validation
@@ -431,6 +433,7 @@ Rules the registry enforces:
 | `AskUserQuestion` | `questions[]` | Presents each question with options plus type-your-own, confirms all answers, and returns `User has answered your questions: ...` |
 | `todowrite` | `todos[]` (`content`, `status`: `pending`/`in_progress`/`completed`/`cancelled`, `priority`: `high`/`medium`/`low`) | Replaces the in-memory session plan (opencode schema); the call records fold into the session JSONL, `/clear`/`/new` reset it, resume restores the last plan. The model must call it FIRST before any file reads/edits on 3+ step tasks and update it after each step: one `in_progress` at a time, mark `completed` only after verification |
 | `todoread` | — | Returns the current session plan as JSON (`[]` when empty) |
+| `skill` | `id`, `path` (optional) | Loads a built-in skill embedded in the binary (`skills/ste80-humanizer/`, a plain copy of Dodaios/ste80-humanizer v4.2.0, MIT; re-copy to upgrade, no update mechanism). `id` must be `ste80-humanizer` (case-insensitive); the result is the `SKILL.md` body minus frontmatter, capped at 32 KiB (the 16k registry truncate still applies), plus up to 10 supporting paths. `path` reads one supporting file relative to the skill dir (e.g. `references/ai-tells.md`); anything else is rejected. Registered by default like `AskUserQuestion` (`--no-skill`, `--one-shot-task` and the voice profile switches turn it off), available to `task` subagents (both kinds) and in plan mode; the system-prompt prose rule applies a compact plain-prose style directly and points at `ste80-humanizer` as preferred for rewriting, docs, messages, or STE work (skipping the ~4k-token load on short replies). The upstream checker script is not vendored (an embedded skill cannot run scripts); no on-disk skill discovery yet (see `openspec/changes/skill-tool/`) |
 
 File tools and `shell` share one sandbox root: the startup directory,
 `-dir <path>`, or a positional directory in TUI mode
@@ -749,7 +752,7 @@ go run . -p "..." --stream             # key events as NDJSON on stdout, a done 
 go run . -p "..." --history h.json     # continue from prior user/assistant messages (JSON array)
 go run . -p "..." -r <session-id|path> # continue a saved session in place (headless)
 go run . -p "..." --no-question --no-task --no-todo   # autonomous: continue unless totally blocked
-go run . -p "..." --one-shot-task      # background job bundle: -p plus the three --no-* switches
+go run . -p "..." --one-shot-task      # background job bundle: -p plus the four --no-* switches
 ```
 
 `--stream` writes each turn event as one JSON object per line (`kind`, plus the

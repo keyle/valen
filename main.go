@@ -158,7 +158,8 @@ func start() error {
 	noQuestionFlag := flag.Bool("no-question", false, "headless: do not offer AskUserQuestion; continue unless totally blocked")
 	noTaskFlag := flag.Bool("no-task", false, "headless: do not offer the task subagent")
 	noTodoFlag := flag.Bool("no-todo", false, "headless: do not offer todowrite/todoread")
-	oneShotFlag := flag.Bool("one-shot-task", false, "background job: -p with --no-question --no-task --no-todo")
+	noSkillFlag := flag.Bool("no-skill", false, "headless: do not offer the built-in skill tool")
+	oneShotFlag := flag.Bool("one-shot-task", false, "background job: -p with --no-question --no-task --no-todo --no-skill")
 	// flag.Parse stops at the first positional, but prompts are commonly
 	// written before trailing flags: valen -p "..." -v. Reorder so flags win
 	// regardless of position.
@@ -168,7 +169,7 @@ func start() error {
 	setShellInterpreter(*shellFlag)
 	setOuterSandbox(*outerSandboxFlag)
 	if *oneShotFlag {
-		*printMode, *noQuestionFlag, *noTaskFlag, *noTodoFlag = true, true, true, true
+		*printMode, *noQuestionFlag, *noTaskFlag, *noTodoFlag, *noSkillFlag = true, true, true, true, true
 	}
 	setRunCapabilities(*networkFlag, *execFlag)
 
@@ -340,7 +341,7 @@ func start() error {
 	defer stop()
 
 	warn := func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
-	set := toolSet{noQuestion: *noQuestionFlag, noTask: *noTaskFlag, noTodo: *noTodoFlag}
+	set := toolSet{noQuestion: *noQuestionFlag, noTask: *noTaskFlag, noTodo: *noTodoFlag, noSkill: *noSkillFlag}
 	registry, closers, err := buildRegistry(ctx, cfg, apiKey, set, warn)
 	if err != nil {
 		return err
@@ -379,7 +380,7 @@ func start() error {
 // toolSet switches off the tools a voice or job turn must not have: they must
 // never block on stdin, spawn subagents, or keep todo state.
 type toolSet struct {
-	noQuestion, noTask, noTodo bool
+	noQuestion, noTask, noTodo, noSkill bool
 }
 
 // excludes reports whether a configured builtin is switched off by set. The
@@ -390,6 +391,8 @@ func (s toolSet) excludes(name string) bool {
 		return s.noQuestion
 	case "todowrite", "todoread":
 		return s.noTodo
+	case "skill":
+		return s.noSkill
 	}
 	return false
 }
@@ -423,6 +426,15 @@ func buildRegistry(ctx context.Context, cfg Config, apiKey string, set toolSet, 
 					return nil, nil, fmt.Errorf("register %s: %w", t.Name, err)
 				}
 			}
+		}
+	}
+	// Built-in skills (embedded ste80-humanizer) are present by default,
+	// like the plan tools, so prose follows the skill by default in every
+	// project with no install and no config entry needed. --no-skill (and
+	// the one-shot/voice profiles built on it) keeps restricted runs exact.
+	if !set.noSkill && !registry.Has("skill") {
+		if err := registry.Add(SkillTool()); err != nil {
+			return nil, nil, fmt.Errorf("register skill: %w", err)
 		}
 	}
 	closers := LoadMCP(ctx, cfg.MCPServers, registry, warn)

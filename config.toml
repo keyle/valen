@@ -157,6 +157,9 @@ blink = false
 # in TUI and headless runs. todowrite/todoread are always registered too, so
 # chunky work breaks into small session-plan steps even when tools omits them.
 # task is always registered as well (explore/general subagent delegation).
+# skill is always registered too: it loads the built-in ste80-humanizer skill
+# (embedded in the binary, no install), hinted as preferred for rewriting,
+# docs, messages, or STE style (short replies use the compact system-prompt rule).
 # File tools (read, write, edit, glob, grep) and shell are scoped to the
 # workdir: the startup directory, `-dir <path>`, or a positional directory in
 # TUI mode (e.g. `./valen ~/Code/something`). Sibling git worktrees of the

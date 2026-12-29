@@ -153,7 +153,7 @@ func backendForTool(name string) string {
 
 // LoadBuiltins registers the named builtin tools and returns unknown names.
 func (r *Registry) LoadBuiltins(names []string) []string {
-	builtins := map[string]func() Tool{"shell": ShellTool, "web_search": WebSearchTool, "web_fetch": WebFetchTool, "AskUserQuestion": AskUserQuestionTool, "read": ReadTool, "write": WriteTool, "edit": EditTool, "glob": GlobTool, "grep": GrepTool, "todowrite": TodoWriteTool, "todoread": TodoReadTool}
+	builtins := map[string]func() Tool{"shell": ShellTool, "web_search": WebSearchTool, "web_fetch": WebFetchTool, "AskUserQuestion": AskUserQuestionTool, "read": ReadTool, "write": WriteTool, "edit": EditTool, "glob": GlobTool, "grep": GrepTool, "todowrite": TodoWriteTool, "todoread": TodoReadTool, "skill": SkillTool}
 	var unknown []string
 	for _, n := range names {
 		f, ok := builtins[n]
