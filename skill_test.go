@@ -85,7 +85,7 @@ func TestSkillRejectsUnknownAndTraversal(t *testing.T) {
 
 func TestSystemPromptHasProseRule(t *testing.T) {
 	got := prompts.SystemPrompt("glm-5.3-flash", false, "/work")
-	for _, want := range []string{"ste80-humanizer", "one idea per sentence", "identifiers stay exact", "Do not load it for short coding replies"} {
+	for _, want := range []string{"ste80-humanizer", "one idea per sentence", "identifiers stay exact", "writing substantial explanations or plan write-ups", "Do not load it for short coding replies", "research-heavy investigation"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("system prompt missing prose rule %q", want)
 		}

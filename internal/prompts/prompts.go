@@ -143,7 +143,7 @@ const proseRule = `# Prose
 // ProseSkillHint advertises the built-in ste80-humanizer skill. Omitted via
 // WithoutSkillHint when the skill tool is disabled (--no-skill, --one-shot-task,
 // task(explore)).
-const ProseSkillHint = `- The built-in skill ` + "`ste80-humanizer`" + ` (via the ` + "`skill`" + ` tool) is available and preferred when rewriting or humanizing text, drafting docs, articles or user-facing messages, or writing in STE style. Do not load it for short coding replies.`
+const ProseSkillHint = `- The built-in skill ` + "`ste80-humanizer`" + ` (via the ` + "`skill`" + ` tool) is available and preferred when writing substantial explanations or plan write-ups, rewriting or humanizing text, drafting docs, articles or user-facing messages, or writing in STE style. Do not load it for short coding replies or research-heavy investigation.`
 
 // WithoutSkillHint drops ProseSkillHint from a system prompt while keeping the
 // plain-prose rule intact.
