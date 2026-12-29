@@ -9,14 +9,16 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Built-in skills ship embedded in the binary, so they work in every
 // project with no install. skills/ste80-humanizer is a plain copy of
 // Dodaios/ste80-humanizer v4.2.0 (MIT, see its LICENSE there): SKILL.md
 // plus references/. There is no update mechanism; re-copy to upgrade.
-// The upstream checker script and images are not vendored: an embedded
-// skill cannot run scripts, and the prose rules are in SKILL.md itself.
+// The upstream checker script and images are not vendored (and the Checker
+// section in SKILL.md is removed): an embedded skill is pure prompt rules
+// and should not ask the model to run missing scripts.
 
 //go:embed skills/ste80-humanizer
 var builtinSkills embed.FS
@@ -27,66 +29,105 @@ const (
 	skillBodyCap    = 32768
 )
 
+var (
+	builtinSkillOnce  sync.Once
+	builtinSkillDesc  string
+	builtinSkillBody  string
+	builtinSkillErr   error
+	builtinSkillList  []string
+	builtinSkillKnown map[string]bool
+)
+
+func loadBuiltinSkill() {
+	builtinSkillOnce.Do(func() {
+		raw, err := fs.ReadFile(builtinSkills, builtinSkillDir+"/SKILL.md")
+		if err != nil {
+			builtinSkillErr = err
+			return
+		}
+		_, builtinSkillDesc, builtinSkillBody = parseSkillFrontmatter(string(raw))
+		var files []string
+		known := map[string]bool{}
+		_ = fs.WalkDir(builtinSkills, builtinSkillDir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			rel := strings.TrimPrefix(p, builtinSkillDir+"/")
+			if rel == "SKILL.md" || rel == "LICENSE" {
+				return nil
+			}
+			files = append(files, rel)
+			known[rel] = true
+			return nil
+		})
+		sort.Strings(files)
+		builtinSkillList = files
+		builtinSkillKnown = known
+	})
+}
+
 // parseSkillFrontmatter splits a leading --- block into name/description
 // and the body after the closing ---. Malformed or missing frontmatter
 // returns the whole text as the body.
 func parseSkillFrontmatter(text string) (name, description, body string) {
-	lines := strings.Split(text, "\n")
-	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+	first, rest, ok := strings.Cut(text, "\n")
+	if !ok || strings.TrimSpace(first) != "---" {
 		return "", "", text
 	}
-	end := -1
-	for i := 1; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == "---" {
-			end = i
-			break
+	var header []string
+	for {
+		line, next, hasNL := strings.Cut(rest, "\n")
+		if strings.TrimSpace(line) == "---" {
+			for _, h := range header {
+				if strings.HasPrefix(h, " ") || strings.HasPrefix(h, "\t") {
+					continue
+				}
+				key, value, ok := strings.Cut(h, ":")
+				if !ok {
+					continue
+				}
+				switch strings.ToLower(strings.TrimSpace(key)) {
+				case "name":
+					name = strings.TrimSpace(value)
+				case "description":
+					description = strings.TrimSpace(value)
+				}
+			}
+			if !hasNL {
+				return name, description, ""
+			}
+			return name, description, strings.TrimLeft(next, "\n")
 		}
+		if !hasNL {
+			return "", "", text
+		}
+		header = append(header, line)
+		rest = next
 	}
-	if end < 0 {
-		return "", "", text
+}
+
+// catalogSummary caps a frontmatter description to max runes, preferring a
+// clean sentence boundary over cutting mid-sentence when one fits.
+func catalogSummary(s string, max int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= max {
+		return string(r)
 	}
-	for _, line := range lines[1:end] {
-		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
-			continue
-		}
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		switch strings.ToLower(strings.TrimSpace(key)) {
-		case "name":
-			name = strings.TrimSpace(value)
-		case "description":
-			description = strings.TrimSpace(value)
-		}
+	head := string(r[:max])
+	if i := strings.LastIndex(head, ". "); i > max/2 {
+		return head[:i+1]
 	}
-	return name, description, strings.TrimLeft(strings.Join(lines[end+1:], "\n"), "\n")
+	return truncateRunes(string(r), max)
 }
 
 func builtinSkillFiles() []string {
-	var files []string
-	_ = fs.WalkDir(builtinSkills, builtinSkillDir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return nil
-		}
-		rel := strings.TrimPrefix(p, builtinSkillDir+"/")
-		if rel == "SKILL.md" || rel == "LICENSE" {
-			return nil
-		}
-		files = append(files, rel)
-		return nil
-	})
-	sort.Strings(files)
-	return files
+	loadBuiltinSkill()
+	return builtinSkillList
 }
 
 func builtinSkillMain() (description, body string, err error) {
-	raw, err := fs.ReadFile(builtinSkills, builtinSkillDir+"/SKILL.md")
-	if err != nil {
-		return "", "", err
-	}
-	_, description, body = parseSkillFrontmatter(string(raw))
-	return description, body, nil
+	loadBuiltinSkill()
+	return builtinSkillDesc, builtinSkillBody, builtinSkillErr
 }
 
 // SkillTool loads a built-in skill's instructions by ID. Read-only, so it
@@ -94,11 +135,10 @@ func builtinSkillMain() (description, body string, err error) {
 func SkillTool() Tool {
 	description, _, err := builtinSkillMain()
 	if err != nil || description == "" {
-		description = "Rewrite AI-sounding text in plain, clear sentences (STE80)"
+		description = "Rewrite AI-sounding text in plain, clear sentences (STE80)."
 	}
-	catalog := "Load a skill's instructions by ID. Available:\n" +
-		builtinSkillID + ": " + truncateRunes(description, 120) + "\n" +
-		"Preferred for rewriting/humanizing drafts, docs, articles, user-facing messages, or STE style (skip for short replies). " +
+	catalog := "Load a skill's instructions by ID (skip for short coding replies). Available:\n" +
+		builtinSkillID + ": " + catalogSummary(description, 120) + "\n" +
 		"Call again with path to read a supporting file, e.g. references/ai-tells.md."
 	return Tool{
 		Name:        "skill",
@@ -121,16 +161,9 @@ func SkillTool() Tool {
 			}
 			if rel := strings.TrimSpace(a.Path); rel != "" {
 				rel = path.Clean(rel)
-				files := builtinSkillFiles()
-				known := false
-				for _, f := range files {
-					if f == rel {
-						known = true
-						break
-					}
-				}
-				if !known {
-					return "", fmt.Errorf("skill: unknown supporting file %q (available: %s)", rel, strings.Join(files, ", "))
+				loadBuiltinSkill()
+				if !builtinSkillKnown[rel] {
+					return "", fmt.Errorf("skill: unknown supporting file %q (available: %s)", rel, strings.Join(builtinSkillList, ", "))
 				}
 				raw, err := fs.ReadFile(builtinSkills, builtinSkillDir+"/"+rel)
 				if err != nil {

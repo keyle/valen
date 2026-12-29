@@ -113,7 +113,7 @@ func SystemPrompt(model string, planMode bool, cwd string) string {
 	if planMode {
 		body += "\n\n" + plan
 	}
-	body += "\n\n" + outsideRule + "\n\n" + proseRule
+	body += "\n\n" + outsideRule + "\n\n" + proseRule + "\n" + ProseSkillHint
 	header := fmt.Sprintf("You are powered by the model named %s. The exact model ID is %s.\n<env>\n  Working directory: %s\n  Platform: %s\n  Today's date: %s\n</env>\n\n",
 		FriendlyName(model), model, cwd, runtime.GOOS, time.Now().Format("Mon Jan 02 2006"))
 	return header + body
@@ -134,12 +134,22 @@ const outsideRule = `# Boundaries — Folders Outside the Workdir
 - Never read or modify secrets or dotfiles in the home directory (shell rc files, tokens) without asking. $HOME reads are blocked by the sandbox; an approved folder is re-allowed.`
 
 // proseRule applies STE80-style plain writing by default without pulling the
-// 15 KiB skill into ordinary turns. For heavier writing or rewriting, it
-// points the model at the built-in ste80-humanizer skill. Code, commands,
-// paths and identifiers stay exact either way.
+// 15 KiB skill into ordinary turns. ProseSkillHint points the model at the
+// built-in ste80-humanizer skill when the skill tool is registered. Code,
+// commands, paths and identifiers stay exact either way.
 const proseRule = `# Prose
-- Write reader-facing prose plainly: short active sentences, one idea per sentence, common words, no chatbot filler, staged closers, stacked hedges, forced triads, em-dash overuse, or AI buzzwords. Keep every fact, number, name and degree of certainty exact. Code, commands, paths and identifiers stay exact.
-- The built-in skill ` + "`ste80-humanizer`" + ` (via the ` + "`skill`" + ` tool) is available and preferred when rewriting or humanizing text, drafting docs, articles or user-facing messages, or writing in STE style. Do not load it for short coding replies.`
+- Write reader-facing prose plainly: short active sentences, one idea per sentence, common words, no chatbot filler, staged closers, stacked hedges, forced triads, em-dash overuse, or AI buzzwords. Keep every fact, number, name and degree of certainty exact. Code, commands, paths and identifiers stay exact.`
+
+// ProseSkillHint advertises the built-in ste80-humanizer skill. Omitted via
+// WithoutSkillHint when the skill tool is disabled (--no-skill, --one-shot-task,
+// task(explore)).
+const ProseSkillHint = `- The built-in skill ` + "`ste80-humanizer`" + ` (via the ` + "`skill`" + ` tool) is available and preferred when rewriting or humanizing text, drafting docs, articles or user-facing messages, or writing in STE style. Do not load it for short coding replies.`
+
+// WithoutSkillHint drops ProseSkillHint from a system prompt while keeping the
+// plain-prose rule intact.
+func WithoutSkillHint(prompt string) string {
+	return strings.ReplaceAll(prompt, "\n"+ProseSkillHint, "")
+}
 
 // NoQuestionRule is appended to the system prompt when AskUserQuestion is
 // unavailable (--no-question, --one-shot-task): nobody can answer, so the

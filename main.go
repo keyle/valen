@@ -45,7 +45,11 @@ func effectiveSystem(cfg Config) string {
 			cwd = wd
 		}
 	}
-	return prompts.SystemPrompt(cfg.Model, cfg.Plan, cwd) + userAgentsSection() + localAgentsSection(cwd) + extraRootsSection()
+	sys := prompts.SystemPrompt(cfg.Model, cfg.Plan, cwd)
+	if cfg.noSkill {
+		sys = prompts.WithoutSkillHint(sys)
+	}
+	return sys + userAgentsSection() + localAgentsSection(cwd) + extraRootsSection()
 }
 
 // extraRootsSection tells the model which additional -dir roots this run may
@@ -341,6 +345,7 @@ func start() error {
 	defer stop()
 
 	warn := func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
+	cfg.noSkill = *noSkillFlag
 	set := toolSet{noQuestion: *noQuestionFlag, noTask: *noTaskFlag, noTodo: *noTodoFlag, noSkill: *noSkillFlag}
 	registry, closers, err := buildRegistry(ctx, cfg, apiKey, set, warn)
 	if err != nil {
@@ -444,6 +449,9 @@ func buildRegistry(ctx context.Context, cfg Config, apiKey string, set toolSet, 
 	if !set.noTask && !registry.Has("task") {
 		if err := registry.Add(TaskTool(func(ctx context.Context, prompt, kind string) (string, error) {
 			turnCfg := currentTurnConfig(ctx, cfg)
+			if set.noSkill {
+				turnCfg.noSkill = true
+			}
 			return runTask(ctx, turnCfg, newClient(turnCfg, apiKey), apiKey, newHTTPClient(turnCfg), prompt, kind)
 		})); err != nil {
 			closeAll(closers)

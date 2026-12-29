@@ -116,6 +116,10 @@ type Config struct {
 	// options valen has no field for (e.g. repetition_penalty). Keys valen
 	// sets itself are rejected at load time.
 	ExtraBody map[string]any `toml:"extra_body"`
+	// noSkill is runtime-only (set by --no-skill, --one-shot-task, and
+	// task(explore)) so effectiveSystem omits the skill-tool hint and
+	// subagents do not register skill.
+	noSkill bool
 }
 
 // CompactionConfig mirrors the [compaction] table: summary-mode only,

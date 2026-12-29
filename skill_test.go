@@ -21,36 +21,51 @@ func TestSkillLoadsBuiltin(t *testing.T) {
 	if strings.Contains(out, "name: ste80-humanizer") {
 		t.Fatal("frontmatter must be stripped from the skill body")
 	}
+	if strings.Contains(out, "ste_check.py") {
+		t.Fatal("unvendored checker script instructions must be omitted")
+	}
 }
 
 func TestSkillCatalogAndRegistration(t *testing.T) {
-	if !strings.Contains(SkillTool().Description, "ste80-humanizer:") {
-		t.Fatalf("catalog missing ste80-humanizer: %q", SkillTool().Description)
+	desc := SkillTool().Description
+	if !strings.Contains(desc, "ste80-humanizer:") {
+		t.Fatalf("catalog missing ste80-humanizer: %q", desc)
+	}
+	if strings.Contains(desc, "Also …") {
+		t.Fatalf("catalog truncated mid-sentence: %q", desc)
 	}
 	r := NewRegistry()
 	if unknown := r.LoadBuiltins([]string{"skill"}); len(unknown) != 0 || !r.Has("skill") {
 		t.Fatalf("skill builtin not loadable: unknown=%v has=%v", unknown, r.Has("skill"))
 	}
-	for _, subset := range [][]string{taskExploreTools, taskGeneralTools} {
-		found := false
-		for _, name := range subset {
-			if name == "skill" {
-				found = true
+	has := func(subset []string, name string) bool {
+		for _, s := range subset {
+			if s == name {
+				return true
 			}
 		}
-		if !found {
-			t.Fatalf("task subset missing skill: %v", subset)
-		}
+		return false
+	}
+	if !has(taskGeneralTools, "skill") {
+		t.Fatalf("task general subset missing skill: %v", taskGeneralTools)
+	}
+	if has(taskExploreTools, "skill") {
+		t.Fatalf("task explore subset should omit skill: %v", taskExploreTools)
 	}
 }
 
 func TestSkillLoadReference(t *testing.T) {
-	out, err := SkillTool().Fn(context.Background(), `{"id":"STE80-Humanizer","path":"references/ste80-rules.md"}`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := NewRegistry()
+	r.LoadBuiltins([]string{"skill"})
+	out := r.Run(context.Background(), "skill", `{"id":"STE80-Humanizer","path":"references/ste80-rules.md"}`)
 	if !strings.Contains(out, "# STE80 rules in detail") {
 		t.Fatalf("reference body missing heading: %.120q", out)
+	}
+	// ai-tells.md exceeds the 16k default tool output cap; Registry.Run must
+	// honor skillBodyCap so §26 at the tail is not truncated away.
+	tells := r.Run(context.Background(), "skill", `{"id":"ste80-humanizer","path":"references/ai-tells.md"}`)
+	if !strings.Contains(tells, "### §26. Re-explaining what the reader knows") || strings.Contains(tells, "...[truncated") {
+		t.Fatalf("ai-tells.md was truncated through Registry.Run (len=%d)", len(tells))
 	}
 }
 
@@ -74,6 +89,19 @@ func TestSystemPromptHasProseRule(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("system prompt missing prose rule %q", want)
 		}
+	}
+	noSkill := effectiveSystem(Config{Model: "glm-5.3-flash", noSkill: true})
+	if !strings.Contains(noSkill, "one idea per sentence") {
+		t.Fatal("noSkill must keep the plain-prose rule")
+	}
+	if strings.Contains(noSkill, "ste80-humanizer") {
+		t.Fatal("noSkill must omit the skill tool hint")
+	}
+	if got := toolSummary("skill", `{"id":"ste80-humanizer"}`, 80); got != "ste80-humanizer" {
+		t.Fatalf("toolSummary(skill) = %q", got)
+	}
+	if got := toolSummary("skill", `{"id":"ste80-humanizer","path":"references/ai-tells.md"}`, 80); got != "ste80-humanizer/references/ai-tells.md" {
+		t.Fatalf("toolSummary(skill+path) = %q", got)
 	}
 }
 

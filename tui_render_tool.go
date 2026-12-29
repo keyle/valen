@@ -133,6 +133,19 @@ func toolSummary(name, args string, maxText int) string {
 			return short(p)
 		}
 		return short(args)
+	case "skill":
+		var a struct {
+			ID   string `json:"id"`
+			Path string `json:"path"`
+		}
+		if json.Unmarshal([]byte(args), &a) != nil || strings.TrimSpace(a.ID) == "" {
+			return short(args)
+		}
+		s := strings.TrimSpace(a.ID)
+		if p := strings.TrimSpace(a.Path); p != "" {
+			s += "/" + p
+		}
+		return short(s)
 	case "AskUserQuestion":
 		var a struct {
 			Questions []struct {

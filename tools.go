@@ -96,6 +96,9 @@ func (r *Registry) Run(ctx context.Context, name, args string) string {
 		// Keep terminal diagnostics and exit/timeout status, not just the head.
 		return truncate(out, maxToolOutput/2) + "\n" + strings.ToValidUTF8(out[len(out)-maxToolOutput/2:], "")
 	}
+	if name == "skill" {
+		return truncate(out, skillBodyCap)
+	}
 	return truncate(out, maxToolOutput)
 }
 
