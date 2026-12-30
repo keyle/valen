@@ -29,9 +29,9 @@ var version = "dev"
 // so a Safari UA to an API looks more bot-like, not less.
 var userAgent = "github.com/keyle/valen/" + version + " (opencode-compatible agent harness)"
 
-// browserUserAgent is only for web_search/web_fetch, where the scraped
-// sites' bot defenses expect a browser.
-const browserUserAgent = "Mozilla/5.0 (iPad; CPU OS 18_7_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
+// defaultWebUserAgent is for web_search/web_fetch only; browser UAs can trigger
+// bot responses (including HN 419), and OpenCode headers stay on API requests.
+var defaultWebUserAgent = "github.com/keyle/valen/" + version
 
 // effectiveSystem returns the configured system prompt, or the harness
 // prompt files (plus plan overlay and the user's AGENTS.md) when none is set.

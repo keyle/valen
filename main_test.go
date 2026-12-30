@@ -201,8 +201,8 @@ func TestUserAgentIdentities(t *testing.T) {
 	if !strings.HasPrefix(userAgent, "github.com/keyle/valen/") || !strings.Contains(userAgent, "opencode") {
 		t.Fatalf("API UA must be an honest valen identity: %q", userAgent)
 	}
-	if !strings.Contains(browserUserAgent, "Mozilla") || browserUserAgent == userAgent {
-		t.Fatalf("web UA must stay a browser string: %q", browserUserAgent)
+	if !strings.HasPrefix(defaultWebUserAgent, "github.com/keyle/valen/") || strings.Contains(defaultWebUserAgent, "opencode") || defaultWebUserAgent == userAgent {
+		t.Fatalf("web UA must be a separate valen identity: %q", defaultWebUserAgent)
 	}
 }
 

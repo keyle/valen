@@ -58,6 +58,8 @@ llamacpp_key = ""
 # sends ride the OpenAI Responses API at https://api.openai.com/v1. OpenAI is
 # hidden from the picker while no key is configured.
 # session_id = "ses-stable-id"   # optional, generated per run when omitted
+# user_agent = "valen-custom/1.0" # optional User-Agent for web_search/web_fetch only;
+                                  # empty uses valen's own identity; no OpenCode headers.
 # saved_sessions = 250            # saved sessions kept per project folder;
                                 # the oldest are pruned when a new session
                                 # starts (0 or less uses the default 250).

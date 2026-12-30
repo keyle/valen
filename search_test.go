@@ -83,10 +83,11 @@ func TestWebSearchReportsHTTPError(t *testing.T) {
 	}
 }
 
-func TestWebFetchUsesBrowserUserAgent(t *testing.T) {
-	var gotUA string
+func TestWebFetchUsesDefaultUserAgent(t *testing.T) {
+	var gotUA, gotSession string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotUA = r.Header.Get("User-Agent")
+		gotSession = r.Header.Get("x-opencode-session")
 		fmt.Fprint(w, "<html><body>hi</body></html>")
 	}))
 	defer srv.Close()
@@ -98,8 +99,40 @@ func TestWebFetchUsesBrowserUserAgent(t *testing.T) {
 	if out != "hi" {
 		t.Fatalf("body=%q", out)
 	}
-	if gotUA != browserUserAgent || gotUA == userAgent {
-		t.Fatalf("web fetch must send the browser UA, got %q", gotUA)
+	if gotUA != defaultWebUserAgent || gotUA == userAgent || strings.Contains(gotUA, "opencode") {
+		t.Fatalf("web fetch must send valen's own UA, got %q", gotUA)
+	}
+	if gotSession != "" {
+		t.Fatalf("web fetch leaked OpenCode session %q", gotSession)
+	}
+}
+
+func TestWebToolsUseConfiguredUserAgent(t *testing.T) {
+	const ua = "valen-test/1.0"
+	var gotUA, gotSession string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUA = r.Header.Get("User-Agent")
+		gotSession = r.Header.Get("x-opencode-session")
+		fmt.Fprint(w, `<a class="result__a" href="https://example.com">Result</a>`)
+	}))
+	defer srv.Close()
+
+	ctx := context.WithValue(context.Background(), turnConfigKey{}, Config{UserAgent: ua, SessionID: "ses-web"})
+	if _, err := WebFetchTool().Fn(ctx, fmt.Sprintf(`{"url":%q}`, srv.URL)); err != nil {
+		t.Fatal(err)
+	}
+	if gotUA != ua || gotSession != "" {
+		t.Fatalf("web fetch UA=%q session=%q", gotUA, gotSession)
+	}
+
+	old := searchBaseURL
+	searchBaseURL = srv.URL
+	defer func() { searchBaseURL = old }()
+	if _, err := WebSearchTool().Fn(ctx, `{"query":"test"}`); err != nil {
+		t.Fatal(err)
+	}
+	if gotUA != ua || gotSession != "" {
+		t.Fatalf("web search UA=%q session=%q", gotUA, gotSession)
 	}
 }
 

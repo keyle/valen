@@ -112,12 +112,19 @@ func WebFetchTool() Tool {
 	}
 }
 
+func webUserAgent(ctx context.Context) string {
+	if ua := strings.TrimSpace(currentTurnConfig(ctx, Config{}).UserAgent); ua != "" {
+		return ua
+	}
+	return defaultWebUserAgent
+}
+
 func fetch(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", browserUserAgent)
+	req.Header.Set("User-Agent", webUserAgent(ctx))
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err

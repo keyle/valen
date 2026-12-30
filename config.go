@@ -94,6 +94,7 @@ type Config struct {
 	// local traffic never replaces the Go base_url.
 	LlamaCPPBaseURL       string `toml:"llamacpp_base_url"`
 	SessionID             string `toml:"session_id"`
+	UserAgent             string `toml:"user_agent"`
 	SavedSessions         int    `toml:"saved_sessions"`
 	System                string `toml:"system"`
 	MaxRounds             int    `toml:"max_rounds"`

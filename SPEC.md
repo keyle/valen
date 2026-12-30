@@ -99,6 +99,7 @@ and caches stay under `$XDG_DATA_HOME/valen` (`~/.local/share/valen`).
 | `llamacpp_base_url` | string | empty | Local llama-server base (e.g. `http://[IP_ADDRESS]:9797/v1`); only `llamacpp/…` models ride it, so local traffic never replaces `base_url`. Required when the primary model is `llamacpp/…` (load error otherwise), and `/models` lists the server's live `llamacpp/…` models only while it is set (no curated fallback; stale cached rows are hidden once it is removed) |
 | `llamacpp_key` | string | empty | Optional llama-server key (only when the server runs with `--api-key`). Empty falls back to the `LLAMACPP_API_KEY` env var; empty sends no `Authorization` — never a dummy key, and the OpenCode key never leaks to a local server |
 | `session_id` | string | `ses-<unixnano>` | Stable per conversation; sent as `x-opencode-session` |
+| `user_agent` | string | `github.com/keyle/valen/<version>` | Optional User-Agent override for `web_search`/`web_fetch` only; empty uses the default. Never changes LLM/provider requests or adds OpenCode headers |
 | `saved_sessions` | int | `250` | Saved session logs kept per project folder (`$XDG_DATA_HOME/valen/sessions/<workdir>-<hash>/`). The oldest JSONL plus its `.meta.json` are pruned when a new session starts; `0` or less uses the default. TUI `/sessions` (ctrl+l) lists them (type to filter) and `alt+x` deletes the selected one |
 | `plan` | bool | `false` | Plan mode: read-only investigation — the plan overlay joins the system prompt, `write`/`edit`/`shell` and every MCP tool refuse with guidance, `task` is explore-only. TUI `/plan` or Tab in the chatbox toggles at runtime; `-plan` sets it headless |
 | `max_rounds` | int | `300` | Per-turn round backstop; on exhaustion the turn compacts send-side and gets exactly one more window, then stops ("across 2 compacted windows") |
@@ -143,8 +144,13 @@ request:
 - `x-opencode-session: <stable id>` — routing and prompt-cache affinity
 - `User-Agent: github.com/keyle/valen/<version>` (plus `(opencode-compatible
   agent harness)`) — an honest SDK identity (`version` stamps via `make prod`
-  ldflags, else `dev`). `web_search`/`web_fetch` instead send a browser UA,
-  where scraped sites' bot defenses expect one.
+  ldflags, else `dev`).
+
+`web_search`/`web_fetch` use a separate client and send
+`github.com/keyle/valen/<version>` by default, or the top-level `user_agent`
+override. They never send `x-opencode-session` or provider authorization and
+attribution headers. This valen identity avoids HN's `419` response to the old
+browser UA.
 
 On chat both are stamped by `headerTransport` in `main.go`, so they survive
 retries and apply to every call the OpenAI client makes. The `messages` and
