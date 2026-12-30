@@ -91,6 +91,12 @@ Config is seeded on first run at `~/.config/valen/valen.toml` (a pre-existing
 
 ### Local models with llama.cpp
 
+Install llama.cpp with Homebrew:
+
+```sh
+brew install llama.cpp
+```
+
 Valen runs its tool loop over HTTP with `llama-server`.
 `--jinja` enables tool-capable chat templates.
 
