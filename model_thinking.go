@@ -127,6 +127,9 @@ func parseThinkingLevelsFromError(msg string) []string {
 // maybeLearnThinkingLevels parses a 400 validation message and persists the
 // valid levels for model. It reports whether anything was learned.
 func maybeLearnThinkingLevels(model, errMsg string) bool {
+	if modelProvider(model) == ProviderLlamaCPP {
+		return false // local servers take no thinking param to learn
+	}
 	lv := parseThinkingLevelsFromError(errMsg)
 	if len(lv) == 0 {
 		return false
@@ -146,6 +149,9 @@ func maybeLearnThinkingLevels(model, errMsg string) bool {
 // network. It returns an error when the provider ignores the probe (200) or
 // the message carries no level list.
 func probeThinkingLevels(ctx context.Context, cfg Config, apiKey string, hc *http.Client) ([]string, error) {
+	if modelProvider(cfg.Model) == ProviderLlamaCPP {
+		return nil, fmt.Errorf("llama.cpp models take no thinking level to probe")
+	}
 	l := normalizeModelID(cfg.Model)
 	if lv, ok := cachedThinkingLevels(l); ok {
 		return lv, nil

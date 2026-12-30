@@ -349,7 +349,8 @@ func resetChatReasoningField(t *testing.T) {
 }
 
 // firstAltUnary is a unary response whose thinking rides `reasoning` only,
-// as Ollama answers. It asks for one read before the final answer.
+// as some OpenAI-compatible servers answer. It asks for one read before the
+// final answer.
 func altUnaryFirst(t *testing.T) []byte {
 	t.Helper()
 	msg := map[string]any{
@@ -382,7 +383,7 @@ func assistantOnWire(t *testing.T, req map[string]any) map[string]any {
 	return asst
 }
 
-// A unary server that answers with `reasoning` only (Ollama) must get its
+// A unary server that answers with `reasoning` only must get its
 // thinking mirrored as `reasoning` on the next round, without the field it
 // never named.
 func TestAltReasoningMirroredUnary(t *testing.T) {

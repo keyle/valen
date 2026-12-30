@@ -45,7 +45,7 @@ var fallbackGoModels = []string{
 
 // Providers. Go models are stored bare ("glm-5.3-flash"); other providers
 // carry a prefix ("openrouter/moonshotai/kimi-k3", "zen/claude-haiku-5-5",
-// "openai/gpt-6") so the stored model ID is self-describing: requests,
+// "openai/gpt-6", "llamacpp/marlin") so the stored model ID is self-describing: requests,
 // thinking levels and the picker all derive the provider from it, with no
 // extra state to keep in sync. Bare IDs always mean Go, so existing configs
 // load unchanged.
@@ -54,6 +54,7 @@ const (
 	ProviderOpenRouter = "openrouter"
 	ProviderZen        = "zen"
 	ProviderOpenAI     = "openai"
+	ProviderLlamaCPP   = "llamacpp"
 )
 
 // zenBaseURL is OpenCode Zen's gateway (same OpenCode key as Go). A var so
@@ -102,14 +103,17 @@ func prefixedZenModels(ids []string) []string {
 }
 
 // providerBaseURL is the API base for the model's provider: Zen and OpenAI
-// have their own gateways; Go (and anything else non-OpenRouter) rides
-// cfg.BaseURL.
+// have their own gateways, llama.cpp rides cfg.LlamaCPPBaseURL (a local
+// llama-server, never the Go gateway); Go (and anything else
+// non-OpenRouter) rides cfg.BaseURL.
 func providerBaseURL(cfg Config) string {
 	switch modelProvider(cfg.Model) {
 	case ProviderZen:
 		return zenBaseURL
 	case ProviderOpenAI:
 		return openAIBaseURL
+	case ProviderLlamaCPP:
+		return strings.TrimSpace(cfg.LlamaCPPBaseURL)
 	}
 	return cfg.BaseURL
 }
@@ -202,6 +206,9 @@ func modelProvider(id string) string {
 	if strings.HasPrefix(n, ProviderOpenAI+"/") {
 		return ProviderOpenAI
 	}
+	if strings.HasPrefix(n, ProviderLlamaCPP+"/") {
+		return ProviderLlamaCPP
+	}
 	return ProviderGo
 }
 
@@ -234,6 +241,10 @@ func wireModelID(id string, routing ...string) string {
 		base = base[len(ProviderZen)+1:]
 	case ProviderOpenAI:
 		base = base[len(ProviderOpenAI)+1:]
+	case ProviderLlamaCPP:
+		// Local model IDs keep their case and any vendor segment
+		// ("Org/Model" stays "Org/Model"): the server alias is exact.
+		base = base[len(ProviderLlamaCPP)+1:]
 	}
 	return base
 }
@@ -271,6 +282,10 @@ func modelTransport(id string) string {
 		return zenTransport(wireModelID(id))
 	case ProviderOpenAI:
 		return "responses"
+	case ProviderLlamaCPP:
+		// llama-server speaks only OpenAI-compatible chat, whatever the
+		// local model is named (qwen/gpt wire names must not reroute).
+		return "chat"
 	}
 	l := strings.ToLower(strings.TrimSpace(id))
 	switch {
@@ -335,6 +350,11 @@ var knownContextWindows = []struct {
 // matching on the family key (provider and vendor segments stripped). 0
 // means unknown — contextBudget falls back to defaultMaxContextTokens.
 func modelContextWindow(id string) int {
+	if modelProvider(id) == ProviderLlamaCPP {
+		// The window is whatever -c the local server runs with, not the
+		// cloud family's: never infer 256k for a local qwen-named model.
+		return 0
+	}
 	l := modelBaseID(id)
 	for _, w := range knownContextWindows {
 		if strings.HasPrefix(l, w.prefix) {
@@ -348,6 +368,12 @@ func modelContextWindow(id string) int {
 // outbound: "effort" models take reasoning_effort, "toggle" models take
 // enable_thinking in chat template kwargs, "" means no thinking param.
 func thinkingFamily(model string) string {
+	if modelProvider(model) == ProviderLlamaCPP {
+		// A local llama-server takes no reasoning param by default: the
+		// chat template and server flags own sampling/thinking. [extra_body]
+		// is the escape hatch for templates that accept one.
+		return ""
+	}
 	l := modelBaseID(model)
 	if levels, ok := lookupKnownLevels(l); ok {
 		if len(levels) == 0 {
@@ -461,6 +487,11 @@ func lookupKnownLevels(l string) ([]string, bool) {
 // Order is low to high for ctrl+t cycling. Disk-cached probe results win,
 // then the fixed well-known table, then the full standard vocabulary.
 func AvailableThinkingLevels(model string) []string {
+	if modelProvider(model) == ProviderLlamaCPP {
+		// Provider default only: valen sends no thinking param to a local
+		// llama-server, so there is nothing to cycle or probe.
+		return nil
+	}
 	if lv, ok := cachedThinkingLevels(model); ok {
 		return append([]string(nil), lv...)
 	}

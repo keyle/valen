@@ -373,6 +373,15 @@ func effectiveOpenAIKey(cfg Config) string {
 	return strings.TrimSpace(os.Getenv(openAIKeyEnv))
 }
 
+// effectiveLlamaCPPKey resolves the optional llama-server credential the
+// same way. Empty is fine: a keyless local server takes no Authorization.
+func effectiveLlamaCPPKey(cfg Config) string {
+	if k := strings.TrimSpace(cfg.LlamaCPPKey); k != "" {
+		return k
+	}
+	return strings.TrimSpace(os.Getenv(llamaCPPKeyEnv))
+}
+
 // effectiveAPIKey resolves the credential for the model's provider: OpenRouter
 // and OpenAI use their own keys, Go/Zen share the OpenCode key.
 func effectiveAPIKey(cfg Config, apiKey string) string {
@@ -381,6 +390,8 @@ func effectiveAPIKey(cfg Config, apiKey string) string {
 		return effectiveOpenRouterKey(cfg)
 	case ProviderOpenAI:
 		return effectiveOpenAIKey(cfg)
+	case ProviderLlamaCPP:
+		return effectiveLlamaCPPKey(cfg)
 	default:
 		return effectiveOpenCodeKey(cfg, apiKey)
 	}
@@ -399,6 +410,13 @@ func missingKeyError(cfg Config, apiKey string) error {
 	case ProviderOpenAI:
 		if effectiveOpenAIKey(cfg) == "" {
 			return fmt.Errorf("%s is not set (required by model %q)", openAIKeyEnv, cfg.Model)
+		}
+	case ProviderLlamaCPP:
+		// The key is optional (keyless local server); the base URL is not —
+		// without it there is nowhere to send, and the Go base_url must
+		// never silently take its place.
+		if strings.TrimSpace(cfg.LlamaCPPBaseURL) == "" {
+			return fmt.Errorf("llamacpp_base_url is not set (required by model %q)", cfg.Model)
 		}
 	default:
 		if effectiveOpenCodeKey(cfg, apiKey) == "" {
@@ -423,6 +441,7 @@ func dispatchTurn(ctx context.Context, cfg Config, client *openai.Client, apiKey
 	// the possibly-empty boot snapshot.
 	cfg.OpenRouterKey = effectiveOpenRouterKey(cfg)
 	cfg.OpenAIKey = effectiveOpenAIKey(cfg)
+	cfg.LlamaCPPKey = effectiveLlamaCPPKey(cfg)
 	apiKey = effectiveAPIKey(cfg, apiKey)
 	hc = providerHTTPClient(cfg, hc)
 	t0 := time.Now()

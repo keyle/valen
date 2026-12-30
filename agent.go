@@ -111,6 +111,13 @@ func contextBudget(cfg Config) int {
 	if cfg.MaxContextTokens > 0 {
 		return cfg.MaxContextTokens
 	}
+	if modelProvider(cfg.Model) == ProviderLlamaCPP {
+		// No known window and no cloud default may apply (loadConfig
+		// requires an explicit budget for a llamacpp primary model); this
+		// is only the picker-switched/auto last resort, sized to the
+		// documented -c 16384 example rather than 300k.
+		return 16384
+	}
 	// Auto: the model's own window when known, else the safe default.
 	if w := modelContextWindow(cfg.Model); w > 0 {
 		return w
@@ -348,6 +355,19 @@ func validateModelReply(msg openai.ChatCompletionMessage) error {
 }
 
 func outputTokens(cfg Config) int {
+	if modelProvider(cfg.Model) == ProviderLlamaCPP {
+		// Never send the 65k cloud default to a small local window: cap at
+		// the context budget (loadConfig requires an explicit max_tokens
+		// for a llamacpp primary, so this binds only picker/auto cases).
+		t := cfg.MaxTokens
+		if t <= 0 {
+			t = 4096
+		}
+		if b := contextBudget(cfg); b > 0 && t > b {
+			t = b
+		}
+		return t
+	}
 	if cfg.MaxTokens > 0 {
 		return cfg.MaxTokens
 	}

@@ -38,6 +38,8 @@ func chatTargetEndpoint(cfg Config) string {
 		return chatEndpoint(openRouterBaseURL)
 	case ProviderOpenAI:
 		return chatEndpoint(openAIBaseURL)
+	case ProviderLlamaCPP:
+		return chatEndpoint(cfg.LlamaCPPBaseURL)
 	}
 	return chatEndpoint(providerBaseURL(cfg))
 }
@@ -56,6 +58,17 @@ func chatTarget(cfg Config, apiKey string, hc *http.Client) (string, map[string]
 		sendCfg := cfg
 		sendCfg.SessionID = ""
 		return chatTargetEndpoint(cfg), chatHeaders(cfg.OpenAIKey), sendCfg, upstreamHTTPClient
+	case ProviderLlamaCPP:
+		// Local llama-server: sessionless like OpenRouter/OpenAI, key only
+		// when one is configured (a keyless server rejects nothing, and a
+		// dummy key must never be invented for it).
+		sendCfg := cfg
+		sendCfg.SessionID = ""
+		key := effectiveLlamaCPPKey(cfg)
+		if key == "" {
+			key = strings.TrimSpace(apiKey)
+		}
+		return chatTargetEndpoint(cfg), chatHeaders(key), sendCfg, upstreamHTTPClient
 	}
 	return chatTargetEndpoint(cfg), chatHeaders(apiKey), cfg, hc
 }
@@ -69,6 +82,8 @@ func chatTransportLabel(cfg Config) string {
 		return "openrouter"
 	case ProviderOpenAI:
 		return "openai"
+	case ProviderLlamaCPP:
+		return "llamacpp"
 	}
 	return "chat"
 }
@@ -90,7 +105,7 @@ type chatReasoningKey struct {
 }
 
 // chatAltReasoning holds only servers known to answer with `reasoning`
-// instead of `reasoning_content` (Ollama and friends). OpenRouter needs no
+// instead of `reasoning_content` (some OpenAI-compatible servers). OpenRouter needs no
 // entry: it mirrors unconditionally. Seeing the primary field deletes an
 // entry, so a server upgrade or model swap self-corrects on the next round.
 var (
@@ -248,7 +263,7 @@ func jsonString(raw json.RawMessage) string {
 // chatWireBody patches the serialized request. OpenRouter gets the provider
 // routing object (ignore/only) plus each assistant reasoning_content mirrored
 // as `reasoning` (its documented field). A non-OpenRouter server that
-// answered with `reasoning` (Ollama and friends) gets the same mirror, and
+// answered with `reasoning` (some OpenAI-compatible servers) gets the same mirror, and
 // its `reasoning_content` is dropped so the server only sees the field it
 // names (DeepSeek padding still wins over that drop). DeepSeek thinking
 // mode 400s unless every assistant tool-call message carries
@@ -303,7 +318,7 @@ func chatWireBody(cfg Config, req openai.ChatCompletionRequest, native map[strin
 					if !isOpenRouter && !pad {
 						// Alt-learned servers name the field `reasoning`;
 						// reasoning_content is dead weight they ignore
-						// (Ollama issue #18534 drops it on replay).
+						// (some servers drop it on replay).
 						delete(m, "reasoning_content")
 					}
 				}

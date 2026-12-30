@@ -173,7 +173,8 @@ tool activity, overlay recall views — all in one `tuiModel` with async
   `Go · 5h N%`. Hidden when `{base_url}/usage` is unavailable (non-Go keys).
   On `zen/…` models the right of the footer shows just `Zen` (pay-as-you-go,
   no plan quota, nothing fetched). On `openai/…` models it shows just `OpenAI`
-  (official API usage is not polled).
+  (official API usage is not polled). On `llamacpp/…` models it shows just
+  `llama.cpp` (local server: no quota polling, no usage fetch).
   On `openrouter/…` models the Go quota stays hidden and the footer shows the
   OpenRouter balance (`O.R. $X.XX`) once the credits fetch lands; plain API
   keys 403 on `/credits`, so only the locally-measured metadata below shows
@@ -324,7 +325,7 @@ Rules:
 - Plan quota refreshes share one in-flight fetch per provider: the minute tick
   and the post-turn refresh never overlap on slow networks. The refresh
   dispatches by provider (`fetchQuotaCmd`): the OpenRouter balance on
-  `openrouter/…` models, nothing on `zen/…` or `openai/…`, and
+  `openrouter/…` models, nothing on `zen/…`, `openai/…` or `llamacpp/…`, and
   `openrouter/…` models, the Go plan quota otherwise, and nothing on `zen/…`
   models (pay-as-you-go, no plan quota) — the hidden provider never refreshes.
 
@@ -506,7 +507,8 @@ shows the tokens, not the bytes.
   Zen (`GET https://opencode.ai/zen/v1/models`, same OpenCode key as Go) plus
   OpenRouter (`GET https://openrouter.ai/api/v1/models`) and, when
   `OPENAI_API_KEY`/`openai_key` is set, OpenAI
-  (`GET https://api.openai.com/v1/models`) — and opens
+  (`GET https://api.openai.com/v1/models`) and, when `llamacpp_base_url` is
+  configured, the local llama-server (`GET {llamacpp_base_url}/models`) — and opens
   a picker: ↑↓ move, Enter switches, Ctrl+F stars/unstars the highlighted row.
   The filter field is always focused (ghost hint "type to filter models"), so
   typing narrows the list immediately; j/k are ordinary filter characters and
@@ -515,13 +517,20 @@ shows the tokens, not the bytes.
   pinned to the full content width (like the chatbox) so typing never resizes
   it. Go/Zen/OpenRouter list even
   without keys (curated fallbacks when offline/unkeyed); OpenAI is optional
-  and appears only once a key is configured. Picking or sending
+  and appears only once a key is configured; llama.cpp appears only once
+  `llamacpp_base_url` is configured, always from the live server (no
+  fallback list — a failed fetch adds no rows, and cached `llamacpp/…` rows
+  are hidden again if the base URL is later removed). Live `llamacpp/…` rows
+  survive a failed Go fetch like the other non-Go providers. Picking or sending
   with a model whose key is missing reports "OpenCode API key not found",
-  "OpenRouter key not found" or "OpenAI key not found" naming the env var,
+  "OpenRouter key not found" or "OpenAI key not found" naming the env var
+  (a `llamacpp/…` model needs no key; a missing base URL is reported instead),
   instead of failing boot. Every row carries its
-  provider prefix (`go/…`, `zen/…`, `openrouter/…`, `openai/…`); Go, Zen and
+  provider prefix (`go/…`, `zen/…`, `openrouter/…`, `openai/…`, `llamacpp/…`); Go, Zen and
   OpenAI transports (`/chat`, `/responses`, `/messages`) are marked, and
-  OpenRouter rows always converse over its OpenAI-compatible chat endpoint.
+  OpenRouter and llama.cpp rows always converse over the OpenAI-compatible
+  chat endpoint. The thinking (effort) picker and ctrl+t offer no levels on
+  `llamacpp/…` models — provider default only, nothing is probed on switch.
 - The merged list is cached at `~/.config/valen/models.json` (beside
   `state.json`). With a cache the picker opens instantly from it and, if still
   open 5 seconds later, fetches live and swaps the catalog in place (search

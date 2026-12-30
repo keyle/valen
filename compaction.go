@@ -82,6 +82,9 @@ func validateExplicitCompactionThinking(model, thinking string) error {
 	if strings.TrimSpace(thinking) == "" {
 		return nil
 	}
+	if modelProvider(model) == ProviderLlamaCPP {
+		return fmt.Errorf("compaction thinking %q is not supported for llama.cpp model %q (omit it; the server owns thinking)", thinking, model)
+	}
 	if !validThinkingLevel(model, thinking) {
 		return fmt.Errorf("compaction thinking %q is not available for model %q (try: %s)", thinking, model, strings.Join(AvailableThinkingLevels(model), ", "))
 	}
@@ -95,6 +98,11 @@ func validateExplicitCompactionThinking(model, thinking string) error {
 // decisions.
 func compactionThinking(cfg Config) string {
 	model := compactionModel(cfg)
+	if modelProvider(model) == ProviderLlamaCPP {
+		// No reasoning param to a local llama-server (see thinkingFamily):
+		// not even the "medium" default.
+		return ""
+	}
 	if validThinkingLevel(model, cfg.Compaction.Thinking) && cfg.Compaction.Thinking != "" {
 		return cfg.Compaction.Thinking
 	}

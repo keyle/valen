@@ -6,9 +6,9 @@ The aim is the same agent loop at a small fraction of the resource footprint:
 about 50 MB of RAM in use, and less than 10% cpu per agent running.
 
 valen has a terminal chat UI and a one-shot headless mode. It talks to
-[OpenCode Go/Zen](https://opencode.ai), [OpenRouter](https://openrouter.ai)
-and, optionally, OpenAI (ChatGPT models via `OPENAI_API_KEY`) and runs the
-tool loop locally.
+[OpenCode Go/Zen](https://opencode.ai), [OpenRouter](https://openrouter.ai),
+optionally OpenAI (ChatGPT models via `OPENAI_API_KEY`) and a local
+llama.cpp server (`llama-server`), and runs the tool loop locally.
 
 ## Features
 
@@ -66,6 +66,7 @@ Set a key, or put it in `~/.config/valen/valen.toml`:
 export OPENCODE_API_KEY=...      # OpenCode Go / Zen
 export OPENROUTER_API_KEY=...    # OpenRouter
 export OPENAI_API_KEY=...        # optional: OpenAI / ChatGPT models
+export LLAMACPP_API_KEY=...      # optional: only for a llama-server started with --api-key
 ```
 
 ```sh
@@ -88,47 +89,82 @@ Config is seeded on first run at `~/.config/valen/valen.toml` (a pre-existing
 [config.toml](config.toml) for options and [SPEC.md](SPEC.md) /
 [SPEC-tui.md](SPEC-tui.md) for the full spec.
 
-### Local model with Ollama (bonsai-2)
+### Local models with llama.cpp
 
-Valen speaks OpenAI-compatible chat, so a local server works via `base_url`.
-To run `bonsai-2` locally with Ollama:
-
-1. Start Ollama with a 32k context (keep this running):
+Install llama.cpp with Homebrew:
 
 ```sh
-OLLAMA_CONTEXT_LENGTH=32768 ollama serve
+brew install llama.cpp
 ```
 
-2. Install the model (first time only):
+Valen runs its tool loop over HTTP with `llama-server`.
+`--jinja` enables tool-capable chat templates.
+
+#### Gemma 4 E4B
+
+Start the server and keep it running:
 
 ```sh
-ollama run bonsai-2
+llama-server -hf unsloth/gemma-4-E4B-it-GGUF:UD-Q4_K_XL --alias gemma4 --jinja \
+  -ngl 99 -c 124512 -fa on --temp 0 --host [IP_ADDRESS] --port 9797
 ```
 
-3. Point valen at it with a separate config, `~/.config/valen/ollama.toml`:
+Save this as `~/.config/valen/llama.toml`:
 
 ```toml
-base_url = "http://localhost:11434/v1"
-model = "bonsai-2"
-opencode_key = "local"  # dummy: valen requires a key for bare models; Ollama ignores it
-max_context_tokens = 32768
+model = "llamacpp/gemma4"
+llamacpp_base_url = "http://[IP_ADDRESS]:9797/v1"
+max_context_tokens = 12288
+max_tokens = 4096
+tools = ["web_search", "web_fetch", "shell", "read", "write", "edit", "glob", "grep"]
 ```
 
-4. Run valen against it:
+Run valen with that config:
 
 ```sh
-valen -config ~/.config/valen/ollama.toml
+valen --config ~/.config/valen/llama.toml
 ```
 
-`max_context_tokens` must match `OLLAMA_CONTEXT_LENGTH`. `bonsai-2` is a bare
-ID, so valen sends it as-is to `{base_url}/chat/completions` — Ollama's
-OpenAI-compatible endpoint.
+#### Marlin-4B
+
+Start the server and keep it running:
+
+```sh
+llama-server -hf SimeronAI/Marlin-4B:Q4_K_M --alias marlin --jinja \
+  -ngl 99 -c 16384 -fa on --temp 0 --host [IP_ADDRESS] --port 9797
+```
+
+Save this as `~/.config/valen/llama.toml`:
+
+```toml
+model = "llamacpp/marlin"
+llamacpp_base_url = "http://[IP_ADDRESS]:9797/v1"
+max_context_tokens = 12288
+max_tokens = 4096
+tools = ["web_search", "web_fetch", "shell", "read", "write", "edit", "glob", "grep"]
+```
+
+Run valen with that config:
+
+```sh
+valen --config ~/.config/valen/llama.toml
+```
+
+For both models, leave `thinking` unset. Valen sends no reasoning parameter to
+a local server. The server flags and chat template own sampling. Keep
+`max_context_tokens` below the server's `-c` value. `max_context_tokens` and
+`max_tokens` are required for `llamacpp/…` models. Leave `base_url` and
+`opencode_key` unset too: local traffic uses `llamacpp_base_url` only. No key is
+needed for a server without `--api-key`. If the server uses `--api-key`, set
+`llamacpp_key` or `LLAMACPP_API_KEY`. When the base URL is configured, `/models`
+also lists the server's live models as `llamacpp/…`.
 
 ## Limitations
 
 - **Platforms:** macOS and Linux only. 
-- **Providers:** OpenCode Go / OpenCode Zen, OpenRouter, and optionally the
-  OpenAI API (`openai/…` models, enabled by `OPENAI_API_KEY`).
+- **Providers:** OpenCode Go / OpenCode Zen, OpenRouter, optionally the
+  OpenAI API (`openai/…` models, enabled by `OPENAI_API_KEY`) and a local
+  llama.cpp server (`llamacpp/…` models via `llamacpp_base_url`).
 - **Agents:** subagents run in the foreground, nest one level deep, and up to 5
   `task` calls in one model turn run in parallel. There are no background
   agents. `write`/`edit` lock per file; `shell` writes are not locked, so

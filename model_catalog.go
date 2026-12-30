@@ -194,6 +194,55 @@ func fetchOpenAIModels(ctx context.Context, hc *http.Client, baseURL, apiKey str
 	return ids, nil
 }
 
+// fetchLlamaCPPModels returns the live llama-server model IDs in stored
+// (llamacpp/-prefixed) form, sorted. IDs keep their exact case and any
+// vendor segment: the server alias is matched verbatim. The key is sent
+// only when one is configured (llamacpp_key / LLAMACPP_API_KEY).
+func fetchLlamaCPPModels(ctx context.Context, hc *http.Client, baseURL, apiKey string) ([]string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/models", nil)
+	if err != nil {
+		return nil, err
+	}
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	req.Header.Set("User-Agent", userAgent)
+	client := hc
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := clientDoWithRetryTimeout(ctx, client, req, 30*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, withRateLimit(parseTransportError("llamacpp", resp.StatusCode, raw), resp.Header)
+	}
+	var list struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, fmt.Errorf("api: llamacpp: decode models: %w", err)
+	}
+	ids := make([]string, 0, len(list.Data))
+	for _, m := range list.Data {
+		id := strings.TrimSpace(m.ID)
+		if id == "" {
+			continue
+		}
+		ids = append(ids, ProviderLlamaCPP+"/"+id)
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
 // openAIChatModel filters the OpenAI /models list down to the text chat
 // families valen can drive over /responses.
 func openAIChatModel(id string) bool {
