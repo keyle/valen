@@ -106,7 +106,7 @@ Start the server and keep it running:
 
 ```sh
 llama-server -hf unsloth/gemma-4-E4B-it-GGUF:UD-Q4_K_XL --alias gemma4 --jinja \
-  -ngl 99 -c 32768 --reasoning-budget 1024 -fa on -ctk q8_0 -ctv q8_0 -np 1 \
+  -ngl 99 -c 32768 --reasoning-budget 1024 -fa on \
   --temp 0 --host 127.0.0.1 --port 9797
 ```
 
