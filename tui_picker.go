@@ -26,13 +26,29 @@ func (m *tuiModel) openModelPicker(filter string) tea.Cmd {
 	m.modelSearch.SetValue(filter)
 	// Cached list: open instantly from disk and refresh live after a debounce
 	// (see modelsRefreshMsg), since most opens just switch between known models.
-	if cached := readModelsCache(modelsCachePathFor(m.statePath)); len(cached) > 0 {
+	if cached := visibleCachedModels(readModelsCache(modelsCachePathFor(m.statePath)), m.cfg); len(cached) > 0 {
 		return tea.Batch(
 			func() tea.Msg { return modelsLoadedMsg{ids: cached, filter: filter} },
 			tea.Tick(modelsRefreshDelay, func(time.Time) tea.Msg { return modelsRefreshMsg{filter: filter} }),
 		)
 	}
 	return m.fetchModelsCmd(filter, false)
+}
+
+// visibleCachedModels drops cached llamacpp/… rows when no llama-server base
+// URL is configured anymore: a stale cache must not offer a model that
+// cannot be reached (and must never fall back to the Go gateway).
+func visibleCachedModels(ids []string, cfg Config) []string {
+	if strings.TrimSpace(cfg.LlamaCPPBaseURL) != "" {
+		return ids
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if modelProvider(id) != ProviderLlamaCPP {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // fetchModelsCmd fetches the live catalogs off the UI thread and, when the Go
@@ -81,6 +97,15 @@ func (m *tuiModel) fetchModelsCmd(filter string, refresh bool) tea.Cmd {
 			orPrices = nil
 		}
 		ids = append(ids, orIDs...)
+		// llama.cpp is listed only once a base URL is configured, and only
+		// from the live local server: there is no curated fallback, and a
+		// failed fetch simply adds no rows (never the Go fallback list).
+		if base := strings.TrimSpace(cfg.LlamaCPPBaseURL); base != "" {
+			llamaIDs, llamaErr := fetchLlamaCPPModels(ctx, nil, base, effectiveLlamaCPPKey(cfg))
+			if llamaErr == nil {
+				ids = append(ids, llamaIDs...)
+			}
+		}
 		if err == nil {
 			_ = saveModelsCache(cachePath, ids)
 		}
@@ -350,24 +375,28 @@ func (m *tuiModel) applyModelSwitch(id string) {
 			m.notice = fmt.Sprintf("Switched to %s. OpenRouter key not found — export %s=... to use it.", id, openRouterKeyEnv)
 		case ProviderOpenAI:
 			m.notice = fmt.Sprintf("Switched to %s. OpenAI key not found — export %s=... to use it.", id, openAIKeyEnv)
+		case ProviderLlamaCPP:
+			m.notice = fmt.Sprintf("Switched to %s. llama.cpp base URL not set — set llamacpp_base_url in config to use it.", id)
 		default:
 			m.notice = fmt.Sprintf("Switched to %s. OpenCode API key not found — set %s=... to use it.", id, openCodeKeyEnv)
 		}
 		m.noticeErr = true
 	}
 	m.show(viewChat)
-	if _, ok := cachedThinkingLevels(id); !ok {
-		if _, ok := lookupKnownLevels(modelBaseID(id)); !ok && m.httpClient != nil && missingKeyError(m.cfg, m.apiKey) == nil {
-			cfg, apiKey, hc := m.cfg, m.apiKey, m.httpClient
-			base := m.ctx
-			if base == nil {
-				base = context.Background()
+	if modelProvider(id) != ProviderLlamaCPP {
+		if _, ok := cachedThinkingLevels(id); !ok {
+			if _, ok := lookupKnownLevels(modelBaseID(id)); !ok && m.httpClient != nil && missingKeyError(m.cfg, m.apiKey) == nil {
+				cfg, apiKey, hc := m.cfg, m.apiKey, m.httpClient
+				base := m.ctx
+				if base == nil {
+					base = context.Background()
+				}
+				go func() {
+					ctx, cancel := context.WithTimeout(base, 15*time.Second)
+					defer cancel()
+					_, _ = probeThinkingLevels(ctx, cfg, apiKey, hc)
+				}()
 			}
-			go func() {
-				ctx, cancel := context.WithTimeout(base, 15*time.Second)
-				defer cancel()
-				_, _ = probeThinkingLevels(ctx, cfg, apiKey, hc)
-			}()
 		}
 	}
 }

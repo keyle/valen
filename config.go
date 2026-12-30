@@ -15,6 +15,7 @@ const (
 	openCodeKeyEnv               = "OPENCODE_API_KEY"
 	openRouterKeyEnv             = "OPENROUTER_API_KEY"
 	openAIKeyEnv                 = "OPENAI_API_KEY"
+	llamaCPPKeyEnv               = "LLAMACPP_API_KEY"
 	defaultMaxRounds             = 300
 	defaultMaxTokens             = 65536
 	defaultRequestTimeoutSeconds = 300
@@ -79,13 +80,19 @@ type Config struct {
 	ZDR            *bool  `toml:"zdr"`
 	DataCollection *bool  `toml:"data_collection"`
 	BaseURL        string `toml:"base_url"`
-	// OpenCodeKey / OpenRouterKey / OpenAIKey are the API keys themselves.
-	// Empty by default: the OPENCODE_API_KEY / OPENROUTER_API_KEY /
-	// OPENAI_API_KEY env vars are used instead. persistModelSelection only
-	// writes model/thinking lines, and nothing logs these.
-	OpenCodeKey           string `toml:"opencode_key"`
-	OpenRouterKey         string `toml:"openrouter_key"`
-	OpenAIKey             string `toml:"openai_key"`
+	// OpenCodeKey / OpenRouterKey / OpenAIKey / LlamaCPPKey are the API keys
+	// themselves. Empty by default: the OPENCODE_API_KEY / OPENROUTER_API_KEY /
+	// OPENAI_API_KEY / LLAMACPP_API_KEY env vars are used instead.
+	// persistModelSelection only writes model/thinking lines, and nothing logs
+	// these. LlamaCPPKey is optional: a keyless local llama-server needs none.
+	OpenCodeKey   string `toml:"opencode_key"`
+	OpenRouterKey string `toml:"openrouter_key"`
+	OpenAIKey     string `toml:"openai_key"`
+	LlamaCPPKey   string `toml:"llamacpp_key"`
+	// LlamaCPPBaseURL is the local llama-server's OpenAI-compatible base
+	// (e.g. "http://127.0.0.1:8080/v1"), used only by llamacpp/… models so
+	// local traffic never replaces the Go base_url.
+	LlamaCPPBaseURL       string `toml:"llamacpp_base_url"`
 	SessionID             string `toml:"session_id"`
 	SavedSessions         int    `toml:"saved_sessions"`
 	System                string `toml:"system"`
@@ -331,6 +338,26 @@ func loadConfig(path string) (Config, error) {
 	}
 	cfg.TUI.Theme = tuiTheme(cfg)
 	cfg.Thinking = strings.ToLower(strings.TrimSpace(cfg.Thinking))
+	cfg.LlamaCPPBaseURL = strings.TrimRight(strings.TrimSpace(cfg.LlamaCPPBaseURL), "/")
+	if modelProvider(cfg.Model) == ProviderLlamaCPP {
+		// A local llama-server has no cloud defaults to inherit: the base
+		// URL and both token budgets must be explicit, or the Go defaults
+		// (300k context / 65k output) would silently exceed the server's
+		// -c window. Thinking is likewise server-owned: omit it, or use
+		// [extra_body] for templates that accept a reasoning field.
+		if cfg.LlamaCPPBaseURL == "" {
+			return cfg, fmt.Errorf("llamacpp_base_url is not set (required by llamacpp model %q; set it to your llama-server base, e.g. \"http://[IP_ADDRESS]:8080/v1\")", cfg.Model)
+		}
+		if cfg.Thinking != "" {
+			return cfg, fmt.Errorf("thinking %q is not supported for llama.cpp model %q (omit thinking; the server/chat template owns it, or use [extra_body])", cfg.Thinking, cfg.Model)
+		}
+		if cfg.MaxContextTokens <= 0 {
+			return cfg, fmt.Errorf("max_context_tokens is required for llamacpp model %q (set it below your llama-server -c, e.g. 12288 for -c 16384)", cfg.Model)
+		}
+		if cfg.MaxTokens <= 0 {
+			return cfg, fmt.Errorf("max_tokens is required for llamacpp model %q (set an explicit output cap, e.g. 4096)", cfg.Model)
+		}
+	}
 	if !validThinkingLevel(cfg.Model, cfg.Thinking) {
 		return cfg, fmt.Errorf("thinking %q is not available for model %q (try: %s)", cfg.Thinking, cfg.Model, strings.Join(AvailableThinkingLevels(cfg.Model), ", "))
 	}

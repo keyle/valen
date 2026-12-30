@@ -37,6 +37,8 @@ func friendlyError(err error) FriendlyError {
 		return FriendlyError{"Couldn't reach the provider. Check network/VPN and resend.", msg}
 	case strings.Contains(lower, "is not set"):
 		switch {
+		case strings.Contains(lower, "llamacpp_base_url"):
+			return FriendlyError{"llama.cpp base URL not set — set llamacpp_base_url in config (e.g. http://[IP_ADDRESS]:8080/v1).", msg}
 		case strings.Contains(lower, "openrouter"):
 			return FriendlyError{"OpenRouter key not found — set openrouter_key in config or export OPENROUTER_API_KEY.", msg}
 		case strings.Contains(lower, "openai"):
@@ -96,6 +98,29 @@ func friendlyError(err error) FriendlyError {
 				fe.Title = fmt.Sprintf("Rate limited by %s%s. Waiting and retrying — your prompt is kept.", te.Provider, wait)
 			} else {
 				fe.Title = "Rate limited" + wait + ". Waiting and retrying — your prompt is kept."
+			}
+		}
+		if te.Transport == "llamacpp" {
+			// Name the local server, not the OpenCode plan/key: a 401 here
+			// means the optional llamacpp_key does not match the server's
+			// --api-key, and a 404 usually means the model alias is not
+			// loaded (check --alias). Server text rides along like
+			// OpenRouter's 400s so the cause is actionable in the title.
+			switch te.Status {
+			case 401, 403:
+				fe.Title = "llama.cpp rejected the key. Check llamacpp_key or LLAMACPP_API_KEY against the server's --api-key (omit both for a keyless server)."
+			case 404:
+				if msg := singleLine(te.Message, 200); msg != "" {
+					fe.Title = "llama.cpp: model not found (404): " + msg
+				} else {
+					fe.Title = "llama.cpp: model not found (404) — check the model alias the server was started with (--alias)."
+				}
+			default:
+				if te.Status >= 400 && te.Status < 600 {
+					if msg := singleLine(te.Message, 200); msg != "" && !strings.Contains(fe.Title, msg) {
+						fe.Title += " " + msg
+					}
+				}
 			}
 		}
 		if te.Transport == "openrouter" {

@@ -1082,6 +1082,7 @@ func runTUI(ctx context.Context, cfg Config, statePath string, client *openai.Cl
 	m.apiKey = effectiveOpenCodeKey(cfg, apiKey)
 	m.cfg.OpenRouterKey = effectiveOpenRouterKey(cfg)
 	m.cfg.OpenAIKey = effectiveOpenAIKey(cfg)
+	m.cfg.LlamaCPPKey = effectiveLlamaCPPKey(cfg)
 	if m.apiKey == "" && m.client == nil {
 		m.client = newClient(m.cfg, "")
 	}
@@ -1093,6 +1094,8 @@ func runTUI(ctx context.Context, cfg Config, statePath string, client *openai.Cl
 			m.notice = fmt.Sprintf("OpenRouter key not found — export %s=... to use %s. /models still lists all configured providers.", openRouterKeyEnv, m.cfg.Model)
 		case ProviderOpenAI:
 			m.notice = fmt.Sprintf("OpenAI key not found — export %s=... to use %s. /models lists OpenAI once a key is set.", openAIKeyEnv, m.cfg.Model)
+		case ProviderLlamaCPP:
+			m.notice = fmt.Sprintf("llama.cpp base URL not set — set llamacpp_base_url in config to use %s.", m.cfg.Model)
 		default:
 			m.notice = fmt.Sprintf("OpenCode API key not found — set %s=... to use %s. /models still lists all configured providers.", openCodeKeyEnv, m.cfg.Model)
 		}

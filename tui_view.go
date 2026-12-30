@@ -341,6 +341,8 @@ func (m *tuiModel) footerView() string {
 		return m.footerLine(hint, "Zen", footerStyle)
 	case ProviderOpenAI:
 		return m.footerLine(hint, "OpenAI", footerStyle)
+	case ProviderLlamaCPP:
+		return m.footerLine(hint, "llama.cpp", footerStyle)
 	}
 	if m.goUsage == nil {
 		return footerStyle.Padding(0, 2).Render(hint)

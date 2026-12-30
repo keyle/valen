@@ -17,11 +17,20 @@ model = "openrouter/anthropic/claude-sonnet-5.5"
 thinking = "high"
 tools = ["web_search", "web_fetch", "shell", "read", "write", "edit", "glob", "grep"]
 # API keys: empty by default, falling back to the env vars
-# OPENCODE_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY. Set a value here to
-# override.
+# OPENCODE_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY / LLAMACPP_API_KEY.
+# Set a value here to override.
 opencode_key = ""
 openrouter_key = ""
 openai_key = ""
+llamacpp_key = ""
+# Local llama.cpp (llama-server only, via llamacpp/<alias> models): the
+# server's OpenAI-compatible base. Required (with explicit max_context_tokens
+# below the server -c and an explicit max_tokens) for a llamacpp/… primary
+# model; unset base URLs hide llamacpp/… from /models entirely. The key
+# above is optional: set it (or LLAMACPP_API_KEY) only when the server runs
+# with --api-key. Leave `thinking` unset for llamacpp/… models — the server
+# and its chat template own sampling ([extra_body] is the escape hatch).
+# llamacpp_base_url = "http://[IP_ADDRESS]:8080/v1"
 # OpenRouter provider affinity (openrouter/… models only; ignored and cleared on Go/Zen/OpenAI):
 # affinity = "nitro"          # "" none (default load balancing) | floor
 #                             # (cheapest) | nitro (fastest tps) | exacto

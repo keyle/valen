@@ -340,6 +340,7 @@ func start() error {
 	// Trimmed: pasted keys with stray whitespace 401 otherwise.
 	cfg.OpenRouterKey = effectiveOpenRouterKey(cfg)
 	cfg.OpenAIKey = effectiveOpenAIKey(cfg)
+	cfg.LlamaCPPKey = effectiveLlamaCPPKey(cfg)
 
 	ctx, stop := signal.NotifyContext(context.Background(), interruptSignals()...)
 	defer stop()
@@ -544,10 +545,10 @@ func newHTTPClient(cfg Config) *http.Client {
 var upstreamHTTPClient = &http.Client{Transport: sharedTransport}
 
 // providerHTTPClient picks the client for cfg's provider. Go and Zen keep the
-// Go identity transport; OpenAI and OpenRouter get the sessionless pool.
+// Go identity transport; OpenAI, OpenRouter and llama.cpp get the sessionless pool.
 func providerHTTPClient(cfg Config, hc *http.Client) *http.Client {
 	switch modelProvider(cfg.Model) {
-	case ProviderOpenAI, ProviderOpenRouter:
+	case ProviderOpenAI, ProviderOpenRouter, ProviderLlamaCPP:
 		return upstreamHTTPClient
 	}
 	return hc

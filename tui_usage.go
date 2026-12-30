@@ -71,6 +71,8 @@ func (m *tuiModel) fetchQuotaCmd() tea.Cmd {
 		return nil // Zen is pay-as-you-go: no plan quota to show
 	case ProviderOpenAI:
 		return nil // OpenAI has no plan quota to poll
+	case ProviderLlamaCPP:
+		return nil // local llama-server: no quota to poll
 	}
 	return m.fetchUsageCmd()
 }

@@ -38,6 +38,8 @@ func chatTargetEndpoint(cfg Config) string {
 		return chatEndpoint(openRouterBaseURL)
 	case ProviderOpenAI:
 		return chatEndpoint(openAIBaseURL)
+	case ProviderLlamaCPP:
+		return chatEndpoint(cfg.LlamaCPPBaseURL)
 	}
 	return chatEndpoint(providerBaseURL(cfg))
 }
@@ -56,6 +58,17 @@ func chatTarget(cfg Config, apiKey string, hc *http.Client) (string, map[string]
 		sendCfg := cfg
 		sendCfg.SessionID = ""
 		return chatTargetEndpoint(cfg), chatHeaders(cfg.OpenAIKey), sendCfg, upstreamHTTPClient
+	case ProviderLlamaCPP:
+		// Local llama-server: sessionless like OpenRouter/OpenAI, key only
+		// when one is configured (a keyless server rejects nothing, and a
+		// dummy key must never be invented for it).
+		sendCfg := cfg
+		sendCfg.SessionID = ""
+		key := effectiveLlamaCPPKey(cfg)
+		if key == "" {
+			key = strings.TrimSpace(apiKey)
+		}
+		return chatTargetEndpoint(cfg), chatHeaders(key), sendCfg, upstreamHTTPClient
 	}
 	return chatTargetEndpoint(cfg), chatHeaders(apiKey), cfg, hc
 }
@@ -69,6 +82,8 @@ func chatTransportLabel(cfg Config) string {
 		return "openrouter"
 	case ProviderOpenAI:
 		return "openai"
+	case ProviderLlamaCPP:
+		return "llamacpp"
 	}
 	return "chat"
 }

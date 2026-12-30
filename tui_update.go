@@ -88,12 +88,15 @@ func (m *tuiModel) submit(text string) tea.Cmd {
 	m.apiKey = effectiveOpenCodeKey(m.cfg, m.apiKey)
 	m.cfg.OpenRouterKey = effectiveOpenRouterKey(m.cfg)
 	m.cfg.OpenAIKey = effectiveOpenAIKey(m.cfg)
+	m.cfg.LlamaCPPKey = effectiveLlamaCPPKey(m.cfg)
 	if err := missingKeyError(m.cfg, m.apiKey); err != nil {
 		switch modelProvider(m.cfg.Model) {
 		case ProviderOpenRouter:
 			m.notice = fmt.Sprintf("OpenRouter key not found — export %s=... to use %s.", openRouterKeyEnv, m.cfg.Model)
 		case ProviderOpenAI:
 			m.notice = fmt.Sprintf("OpenAI key not found — export %s=... to use %s.", openAIKeyEnv, m.cfg.Model)
+		case ProviderLlamaCPP:
+			m.notice = fmt.Sprintf("llama.cpp base URL not set — set llamacpp_base_url in config to use %s.", m.cfg.Model)
 		default:
 			m.notice = fmt.Sprintf("OpenCode API key not found — set %s=... to use %s.", openCodeKeyEnv, m.cfg.Model)
 		}
@@ -716,7 +719,7 @@ func (m *tuiModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Go live list failed: keep any non-Go rows already merged (live
 			// or fallback) and backfill Go with the curated list, so keyless
 			// boots still browse every configured provider.
-			var orKeep, zenKeep, aiKeep []string
+			var orKeep, zenKeep, aiKeep, llamaKeep []string
 			for _, id := range msg.ids {
 				switch modelProvider(id) {
 				case ProviderOpenRouter:
@@ -725,6 +728,12 @@ func (m *tuiModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					zenKeep = append(zenKeep, id)
 				case ProviderOpenAI:
 					aiKeep = append(aiKeep, id)
+				case ProviderLlamaCPP:
+					// Keep live local rows when Go is down; with no base
+					// URL configured they are stale cache rows, dropped.
+					if strings.TrimSpace(m.cfg.LlamaCPPBaseURL) != "" {
+						llamaKeep = append(llamaKeep, id)
+					}
 				}
 			}
 			if len(orKeep) == 0 {
@@ -739,6 +748,7 @@ func (m *tuiModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			ids = append(append([]string(nil), fallbackGoModels...), zenKeep...)
 			ids = append(ids, aiKeep...)
 			ids = append(ids, orKeep...)
+			ids = append(ids, llamaKeep...)
 			m.notice = "Live model list unreachable — showing known models."
 			m.noticeErr = false
 		} else {
