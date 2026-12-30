@@ -90,7 +90,7 @@ type Config struct {
 	OpenAIKey     string `toml:"openai_key"`
 	LlamaCPPKey   string `toml:"llamacpp_key"`
 	// LlamaCPPBaseURL is the local llama-server's OpenAI-compatible base
-	// (e.g. "http://127.0.0.1:8080/v1"), used only by llamacpp/… models so
+	// (e.g. "http://127.0.0.1:9797/v1"), used only by llamacpp/… models so
 	// local traffic never replaces the Go base_url.
 	LlamaCPPBaseURL       string `toml:"llamacpp_base_url"`
 	SessionID             string `toml:"session_id"`
@@ -346,7 +346,7 @@ func loadConfig(path string) (Config, error) {
 		// -c window. Thinking is likewise server-owned: omit it, or use
 		// [extra_body] for templates that accept a reasoning field.
 		if cfg.LlamaCPPBaseURL == "" {
-			return cfg, fmt.Errorf("llamacpp_base_url is not set (required by llamacpp model %q; set it to your llama-server base, e.g. \"http://[IP_ADDRESS]:8080/v1\")", cfg.Model)
+			return cfg, fmt.Errorf("llamacpp_base_url is not set (required by llamacpp model %q; set it to your llama-server base, e.g. \"http://[IP_ADDRESS]:9797/v1\")", cfg.Model)
 		}
 		if cfg.Thinking != "" {
 			return cfg, fmt.Errorf("thinking %q is not supported for llama.cpp model %q (omit thinking; the server/chat template owns it, or use [extra_body])", cfg.Thinking, cfg.Model)

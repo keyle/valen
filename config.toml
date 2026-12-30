@@ -30,7 +30,7 @@ llamacpp_key = ""
 # above is optional: set it (or LLAMACPP_API_KEY) only when the server runs
 # with --api-key. Leave `thinking` unset for llamacpp/… models — the server
 # and its chat template own sampling ([extra_body] is the escape hatch).
-# llamacpp_base_url = "http://[IP_ADDRESS]:8080/v1"
+# llamacpp_base_url = "http://[IP_ADDRESS]:9797/v1"
 # OpenRouter provider affinity (openrouter/… models only; ignored and cleared on Go/Zen/OpenAI):
 # affinity = "nitro"          # "" none (default load balancing) | floor
 #                             # (cheapest) | nitro (fastest tps) | exacto

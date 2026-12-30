@@ -89,71 +89,69 @@ Config is seeded on first run at `~/.config/valen/valen.toml` (a pre-existing
 [config.toml](config.toml) for options and [SPEC.md](SPEC.md) /
 [SPEC-tui.md](SPEC-tui.md) for the full spec.
 
-### Local model with Ollama (bonsai-2)
+### Local models with llama.cpp
 
-Valen speaks OpenAI-compatible chat, so a local server works via `base_url`.
-To run `bonsai-2` locally with Ollama:
+Valen runs its tool loop over HTTP with `llama-server`.
+`--jinja` enables tool-capable chat templates.
 
-1. Start Ollama with a 32k context (keep this running):
+#### Gemma 4 E4B
 
-```sh
-OLLAMA_CONTEXT_LENGTH=32768 ollama serve
-```
-
-2. Install the model (first time only):
+Start the server and keep it running:
 
 ```sh
-ollama run bonsai-2
+llama-server -hf unsloth/gemma-4-E4B-it-GGUF:UD-Q4_K_XL --alias gemma4 --jinja \
+  -ngl 99 -c 124512 -fa on --temp 0 --host [IP_ADDRESS] --port 9797
 ```
 
-3. Point valen at it with a separate config, `~/.config/valen/ollama.toml`:
+Save this as `~/.config/valen/llama.toml`:
 
 ```toml
-base_url = "http://localhost:11434/v1"
-model = "bonsai-2"
-opencode_key = "local"  # dummy: valen requires a key for bare models; Ollama ignores it
-max_context_tokens = 32768
+model = "llamacpp/gemma4"
+llamacpp_base_url = "http://[IP_ADDRESS]:9797/v1"
+max_context_tokens = 12288
+max_tokens = 4096
+tools = ["web_search", "web_fetch", "shell", "read", "write", "edit", "glob", "grep"]
 ```
 
-4. Run valen against it:
+Run valen with that config:
 
 ```sh
-valen -config ~/.config/valen/ollama.toml
+valen --config ~/.config/valen/llama.toml
 ```
 
-`max_context_tokens` must match `OLLAMA_CONTEXT_LENGTH`. `bonsai-2` is a bare
-ID, so valen sends it as-is to `{base_url}/chat/completions` — Ollama's
-OpenAI-compatible endpoint.
+#### Marlin-4B
 
-### Local model with llama.cpp (Marlin-4B)
-
-Valen runs its tool loop over HTTP, so use `llama-server` (not `llama-cli`).
-`--jinja` enables tool-capable chat templates. Start the server with a stable
-alias, then point a separate config at it:
+Start the server and keep it running:
 
 ```sh
 llama-server -hf SimeronAI/Marlin-4B:Q4_K_M --alias marlin --jinja \
-  -ngl 99 -c 16384 -fa on --temp 0 --host [IP_ADDRESS] --port 8080
+  -ngl 99 -c 16384 -fa on --temp 0 --host [IP_ADDRESS] --port 9797
 ```
+
+Save this as `~/.config/valen/llama.toml`:
 
 ```toml
 model = "llamacpp/marlin"
-llamacpp_base_url = "http://[IP_ADDRESS]:8080/v1"
-# llamacpp_key = ""        # only if the server uses --api-key (or set LLAMACPP_API_KEY)
-max_context_tokens = 12288  # must stay below the server -c; required, no cloud default
-max_tokens = 4096           # required output cap
-tools = ["shell", "read", "write", "edit", "glob", "grep"]
+llamacpp_base_url = "http://[IP_ADDRESS]:9797/v1"
+max_context_tokens = 12288
+max_tokens = 4096
+tools = ["web_search", "web_fetch", "shell", "read", "write", "edit", "glob", "grep"]
 ```
+
+Run valen with that config:
 
 ```sh
-valen -config ./llamacpp.toml
+valen --config ~/.config/valen/llama.toml
 ```
 
-Leave `thinking` unset: valen sends no reasoning param to a local server (the
-server flags and chat template own sampling). `base_url`/`opencode_key` stay
-unset too — local traffic rides `llamacpp_base_url` only, and no key is needed
-unless the server was started with `--api-key`. When the base URL is
-configured, `/models` also lists the server's live models as `llamacpp/…`.
+For both models, leave `thinking` unset. Valen sends no reasoning parameter to
+a local server. The server flags and chat template own sampling. Keep
+`max_context_tokens` below the server's `-c` value. `max_context_tokens` and
+`max_tokens` are required for `llamacpp/…` models. Leave `base_url` and
+`opencode_key` unset too: local traffic uses `llamacpp_base_url` only. No key is
+needed for a server without `--api-key`. If the server uses `--api-key`, set
+`llamacpp_key` or `LLAMACPP_API_KEY`. When the base URL is configured, `/models`
+also lists the server's live models as `llamacpp/…`.
 
 ## Limitations
 

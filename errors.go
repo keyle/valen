@@ -38,7 +38,7 @@ func friendlyError(err error) FriendlyError {
 	case strings.Contains(lower, "is not set"):
 		switch {
 		case strings.Contains(lower, "llamacpp_base_url"):
-			return FriendlyError{"llama.cpp base URL not set — set llamacpp_base_url in config (e.g. http://[IP_ADDRESS]:8080/v1).", msg}
+			return FriendlyError{"llama.cpp base URL not set — set llamacpp_base_url in config (e.g. http://[IP_ADDRESS]:9797/v1).", msg}
 		case strings.Contains(lower, "openrouter"):
 			return FriendlyError{"OpenRouter key not found — set openrouter_key in config or export OPENROUTER_API_KEY.", msg}
 		case strings.Contains(lower, "openai"):
